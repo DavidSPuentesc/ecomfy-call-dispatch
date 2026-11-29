@@ -1,0 +1,13 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+TestResults/
+.dotnet-home/

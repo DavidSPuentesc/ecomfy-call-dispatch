@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dotnet *)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git add*)",
+      "Bash(git commit*)",
+      "Bash(git switch*)",
+      "Bash(git checkout*)",
+      "Bash(git merge*)",
+      "Bash(git worktree*)",
+      "Bash(git tag*)",
+      "Bash(docker compose *)",
+      "Bash(npm *)",
+      "Bash(scripts/*)",
+      "Bash(bash scripts/*)"
+    ],
+    "deny": [
+      "Bash(rm -rf *)",
+      "Bash(git push*)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean*)",
+      "Bash(git branch -D*)",
+      "Read(./.env)",
+      "Read(./.env.*)"
+    ]
+  }
+}
