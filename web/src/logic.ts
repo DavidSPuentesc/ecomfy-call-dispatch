@@ -85,7 +85,7 @@ export function applyAgentEvent(s: AgentState, type: string, d: any): AgentState
     case 'offer.created':
       return { ...s, offers: [...without, d] }
     case 'call.assigned':
-      return d.agentId === s.agent?.id
+      return s.agent && d.agentId === s.agent.id
         ? { ...s, offers: without, agent: { ...s.agent, status: 'BUSY', currentCallId: d.callId } }
         : { ...s, offers: without }
     case 'call.taken':

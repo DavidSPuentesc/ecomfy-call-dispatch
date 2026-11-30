@@ -1,32 +1,11 @@
-# React + TypeScript + Vite
+# web — dashboard y panel de agente
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
-
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```
+npm --prefix web run dev      # http://localhost:5173  (proxy /api -> API_URL, por defecto http://localhost:5295)
+npm --prefix web test         # pruebas de lógica pura y del mock (node:test, sin dependencias extra)
+npm --prefix web run build    # tsc + vite build
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+- `/` dashboard: indicadores obligatorios y extra, tabla de llamadas, tabla de agentes, controles de desarrollo (crear agente, llamada entrante, demo de carrera).
+- `/agent/<id>` panel de agente: estado, ofertas con cuenta regresiva, Aceptar/Rechazar, feedback de 409, reconexión con `/api/agents/{id}/snapshot`.
+- `?mock=1` en cualquier ruta: backend falso en el navegador (`mock/mockBackend.ts`) con tráfico generado, para mostrar la UI sin la API. Cada pestaña tiene su propio mundo simulado. El mock no prueba nada de concurrencia: JavaScript es de un solo hilo.
