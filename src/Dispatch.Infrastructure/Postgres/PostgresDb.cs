@@ -8,6 +8,10 @@ namespace Dispatch.Infrastructure.Postgres;
 public sealed class PostgresDb(NpgsqlDataSource dataSource)
 {
     public const int MaxAttempts = 3;
+
+    // columns are snake_case, C# properties PascalCase
+    static PostgresDb() => Dapper.DefaultTypeMap.MatchNamesWithUnderscores = true;
+
     private long _retries;
 
     public NpgsqlDataSource DataSource => dataSource;

@@ -54,9 +54,19 @@ public sealed class PgAgentRepository(PostgresDb db, IClock clock, DispatchOptio
 
     public Task<IReadOnlyList<AgentDto>> ListAgentsAsync(CancellationToken ct) => LoadAgentsAsync(null, ct);
 
-    private sealed record AgentRow(
-        string Id, string Name, string Status, string[] Campaigns, string[] Products, Guid? CurrentCallId, DateTime? LastSeenAt,
-        long OffersReceived, long CallsAccepted);
+    // Dapper row (snake_case columns map to these properties)
+    private sealed class AgentRow
+    {
+        public string Id { get; init; } = default!;
+        public string Name { get; init; } = default!;
+        public string Status { get; init; } = default!;
+        public string[] Campaigns { get; init; } = default!;
+        public string[] Products { get; init; } = default!;
+        public Guid? CurrentCallId { get; init; } = default!;
+        public DateTime? LastSeenAt { get; init; } = default!;
+        public long OffersReceived { get; init; } = default!;
+        public long CallsAccepted { get; init; } = default!;
+    }
 
     private async Task<IReadOnlyList<AgentDto>> LoadAgentsAsync(string? agentId, CancellationToken ct)
     {

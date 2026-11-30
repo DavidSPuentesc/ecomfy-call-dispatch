@@ -47,7 +47,12 @@ internal static class Shared
         return rows.ToList();
     }
 
-    private sealed record CallHolder(string Status, string? AssignedAgentId);
+    // Dapper row (snake_case columns map to these properties)
+    private sealed class CallHolder
+    {
+        public string Status { get; init; } = default!;
+        public string? AssignedAgentId { get; init; } = default!;
+    }
 
     /// <summary>
     /// Ends an ASSIGNED call (complete, hangup after assignment, reaper). Section 5 of docs/01-architecture.md:

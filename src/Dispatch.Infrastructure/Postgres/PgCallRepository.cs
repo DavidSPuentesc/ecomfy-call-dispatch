@@ -14,7 +14,12 @@ namespace Dispatch.Infrastructure.Postgres;
 /// </summary>
 public sealed class PgCallRepository(PostgresDb db, IClock clock, DispatchOptions options) : ICallRepository
 {
-    private sealed record CallState(string Status, DateTime? RingExpiresAt);
+    // Dapper row (snake_case columns map to these properties)
+    private sealed class CallState
+    {
+        public string Status { get; init; } = default!;
+        public DateTime? RingExpiresAt { get; init; } = default!;
+    }
 
     public Task<Result<ReceiveCallResult>> ReceiveCallAsync(ReceiveCallCommand c, DateTimeOffset receivedAt, CancellationToken ct) =>
         db.InTransactionAsync(async (conn, tx) =>
@@ -132,13 +137,13 @@ public sealed class PgCallRepository(PostgresDb db, IClock clock, DispatchOption
             if (accepted == 0)
                 return Result<AcceptOfferResult>.Fail(ErrorCodes.OfferNotPending, $"Agent {c.AgentId} has no pending offer for this call.");
 
+            await AddEventAsync(conn, tx, c.CallId, c.AgentId, EventTypes.AcceptReceived, requestedAt);
             var cancelled = await ClosePendingOffersAsync(conn, tx, c.CallId, c.AgentId, OfferStatus.CANCELLED, EventTypes.OfferCancelled, now);
 
             // 6) occupy the agent last, so a loser can never hit ux_agents_current_call (23505) instead of a 409
             await conn.ExecuteAsync("update agents set status = 'BUSY', current_call_id = @CallId where id = @AgentId", c, tx);
 
-            // 7) events
-            await AddEventAsync(conn, tx, c.CallId, c.AgentId, EventTypes.AcceptReceived, requestedAt);
+            // 7) events (accept.received was logged before the cancellations so the log reads in causal order)
             await AddEventAsync(conn, tx, c.CallId, c.AgentId, EventTypes.CallAssigned, now);
 
             return Result<AcceptOfferResult>.Ok(new(
@@ -282,9 +287,23 @@ public sealed class PgCallRepository(PostgresDb db, IClock clock, DispatchOption
             "insert into call_events (call_id, agent_id, type, payload, at) values (@callId, @agentId, @type, @payload::jsonb, @at)", rows);
     }
 
-    private sealed record CallRow(
-        Guid Id, string ProviderCallId, string FromNumber, string CampaignId, string Product, string Status, string? AssignedAgentId,
-        DateTime ReceivedAt, DateTime? RingingAt, DateTime? AssignedAt, DateTime? EndedAt, string? EndReason, int? ProviderConnectMs);
+    // Dapper row (snake_case columns map to these properties)
+    private sealed class CallRow
+    {
+        public Guid Id { get; init; } = default!;
+        public string ProviderCallId { get; init; } = default!;
+        public string FromNumber { get; init; } = default!;
+        public string CampaignId { get; init; } = default!;
+        public string Product { get; init; } = default!;
+        public string Status { get; init; } = default!;
+        public string? AssignedAgentId { get; init; } = default!;
+        public DateTime ReceivedAt { get; init; } = default!;
+        public DateTime? RingingAt { get; init; } = default!;
+        public DateTime? AssignedAt { get; init; } = default!;
+        public DateTime? EndedAt { get; init; } = default!;
+        public string? EndReason { get; init; } = default!;
+        public int? ProviderConnectMs { get; init; } = default!;
+    }
 
     private const string CallColumns =
         "id, provider_call_id, from_number, campaign_id, product, status, assigned_agent_id, received_at, ringing_at, assigned_at, ended_at, end_reason, provider_connect_ms";
@@ -300,7 +319,16 @@ public sealed class PgCallRepository(PostgresDb db, IClock clock, DispatchOption
             r.ProviderConnectMs, offers);
     }
 
-    private sealed record OfferRow(long Id, Guid CallId, string AgentId, string Status, DateTime OfferedAt, DateTime? RespondedAt);
+    // Dapper row (snake_case columns map to these properties)
+    private sealed class OfferRow
+    {
+        public long Id { get; init; } = default!;
+        public Guid CallId { get; init; } = default!;
+        public string AgentId { get; init; } = default!;
+        public string Status { get; init; } = default!;
+        public DateTime OfferedAt { get; init; } = default!;
+        public DateTime? RespondedAt { get; init; } = default!;
+    }
 
     public async Task<CallDto?> GetCallAsync(Guid callId, CancellationToken ct)
     {
@@ -326,7 +354,16 @@ public sealed class PgCallRepository(PostgresDb db, IClock clock, DispatchOption
         return rows.Select(r => ToDto(r)).ToList();
     }
 
-    private sealed record EventRow(long Id, Guid CallId, string? AgentId, string Type, DateTime At, string Payload);
+    // Dapper row (snake_case columns map to these properties)
+    private sealed class EventRow
+    {
+        public long Id { get; init; } = default!;
+        public Guid CallId { get; init; } = default!;
+        public string? AgentId { get; init; } = default!;
+        public string Type { get; init; } = default!;
+        public DateTime At { get; init; } = default!;
+        public string Payload { get; init; } = default!;
+    }
 
     public async Task<IReadOnlyList<CallEventDto>> GetEventsAsync(Guid callId, CancellationToken ct)
     {
@@ -336,10 +373,27 @@ public sealed class PgCallRepository(PostgresDb db, IClock clock, DispatchOption
         return rows.Select(r => new CallEventDto(r.Id, r.CallId, r.AgentId, r.Type, Utc(r.At), JsonDocument.Parse(r.Payload).RootElement.Clone())).ToList();
     }
 
-    private sealed record MetricsRow(
-        long Incoming, long Ringing, long Assigned, long Unanswered, long NoAgent, long Abandoned,
-        long AgentsAvailable, long AgentsBusy, long AgentsOffline, long StaleAgents,
-        double? AvgMs, double? P50Ms, double? P95Ms, double? P99Ms, long Offers, long OfferedCalls, long LostClaims);
+    // Dapper row (snake_case columns map to these properties)
+    private sealed class MetricsRow
+    {
+        public long Incoming { get; init; } = default!;
+        public long Ringing { get; init; } = default!;
+        public long Assigned { get; init; } = default!;
+        public long Unanswered { get; init; } = default!;
+        public long NoAgent { get; init; } = default!;
+        public long Abandoned { get; init; } = default!;
+        public long AgentsAvailable { get; init; } = default!;
+        public long AgentsBusy { get; init; } = default!;
+        public long AgentsOffline { get; init; } = default!;
+        public long StaleAgents { get; init; } = default!;
+        public double? AvgMs { get; init; } = default!;
+        public double? P50Ms { get; init; } = default!;
+        public double? P95Ms { get; init; } = default!;
+        public double? P99Ms { get; init; } = default!;
+        public long Offers { get; init; } = default!;
+        public long OfferedCalls { get; init; } = default!;
+        public long LostClaims { get; init; } = default!;
+    }
 
     public async Task<MetricsDto> GetMetricsAsync(CancellationToken ct)
     {
