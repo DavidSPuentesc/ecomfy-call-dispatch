@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Dispatch.Application\Dispatch.Application.csproj" />
+    <ProjectReference Include="..\Dispatch.Infrastructure\Dispatch.Infrastructure.csproj" />
+    <ProjectReference Include="..\Dispatch.Domain\Dispatch.Domain.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>
