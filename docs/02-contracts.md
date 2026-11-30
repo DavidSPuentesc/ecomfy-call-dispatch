@@ -76,7 +76,7 @@ Respuestas: `call.incoming` -> 201 `{ "callId": "<uuid>", "status": "RINGING" | 
 
 ## Configuración (`appsettings` + variables de entorno, ver `.env.example`)
 
-`ConnectionStrings__Postgres`, `Dispatch__RingTimeoutSeconds=30`, `Dispatch__HeartbeatTtlSeconds=15`, `Dispatch__AssignedGraceSeconds=60`, `Dispatch__SweepIntervalMs=1000`, `Dispatch__Telephony__Provider=simulated`.
+`ConnectionStrings__Postgres`, `Dispatch__RingTimeoutSeconds=30`, `Dispatch__HeartbeatTtlSeconds=15`, `Dispatch__AssignedGraceSeconds=60`, `Dispatch__SweepIntervalMs=1000`, `Dispatch__Telephony__Provider=simulated`, `Dispatch__Telephony__Simulated__ConnectMs=0` (tiempo de conexión simulado del proveedor).
 
 ## Tipos en código (WP0)
 
