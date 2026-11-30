@@ -37,9 +37,8 @@ public sealed class LatencyScenario(PgFixture fixture)
         Assert.Equal((HttpStatusCode.OK, (string?)null), await host.CallActionAsync(callId, "accept", agent));
         await TestData.UntilAsync(async () => await CountAsync(w, callId, EventTypes.AssignedEmitted) == 1, ct);
 
-        // t6 is call.assigned (written by the claim transaction) until claim.committed exists; see the skipped test below
         string[] points = [EventTypes.CallReceived, EventTypes.CallPersisted, EventTypes.OffersCreated, EventTypes.OfferSent,
-                           EventTypes.OfferDelivered, EventTypes.AcceptReceived, EventTypes.CallAssigned, EventTypes.AssignedEmitted];
+                           EventTypes.OfferDelivered, EventTypes.AcceptReceived, EventTypes.ClaimCommitted, EventTypes.AssignedEmitted];
         var events = await w.Calls.GetEventsAsync(callId, default);
         var at = points.Select(p => Assert.Single(events, e => e.Type == p).At).ToArray();
         Assert.Equal(at.Order(), at); // monotonic t0 <= t1 <= ... <= t7
@@ -60,8 +59,7 @@ public sealed class LatencyScenario(PgFixture fixture)
         await host.AssertInvariantsAsync(campaign);
     }
 
-    // Failing test attached to the report (## Requests): the accept never writes t6 claim.committed (docs/01-architecture.md section 7).
-    [Fact(Skip = "WP7 request R1: claim.committed (t6) is never written; un-skip when PgCallRepository/AcceptOffer records it")]
+    [Fact]
     public async Task claim_committed_t6_is_recorded_after_the_claim()
     {
         using var host = new ScenarioHost(fixture);

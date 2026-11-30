@@ -10,9 +10,6 @@ namespace Dispatch.Integration.Tests.Scenarios;
 /// </summary>
 public static class InvariantChecker
 {
-    // Written outside the state transaction or carrying a measurement taken before the locks (t3, t4, t5, t7, lost claims).
-    private const string MeasurementEvents = "('offer.sent', 'offer.delivered', 'accept.received', 'assigned.emitted', 'claim.lost')";
-
     private static readonly string[] Checks =
     [
         // a call has at most one winner
@@ -62,14 +59,21 @@ public static class InvariantChecker
           from call_offers o join calls c on c.id = o.call_id
          where c.campaign_id = @campaignId and o.status = 'PENDING' and c.status <> 'RINGING'
         """,
-        // state-change events never go back in time within a call (in insertion order)
-        $"""
-        select 'call ' || call_id || ' event ' || id || ' (' || type || ') is older than the event before it'
-          from (select e.id, e.call_id, e.type, e.at, lag(e.at) over (partition by e.call_id order by e.id) as previous
-                  from call_events e join calls c on c.id = e.call_id
-                 where c.campaign_id = @campaignId and e.type not in {MeasurementEvents}) x
-         where at < previous
+        // BUSY <=> holds a call (catches a leaked BUSY agent with no call)
+        """
+        select 'agent ' || id || ' is ' || status || ' with current_call_id ' || coalesce(current_call_id::text, 'null')
+          from agents
+         where id in (select agent_id from agent_campaigns where campaign_id = @campaignId)
+           and (status = 'BUSY') <> (current_call_id is not null)
         """,
+        // only an AVAILABLE agent can have a PENDING offer
+        """
+        select 'agent ' || a.id || ' is ' || a.status || ' but has PENDING offer ' || o.id
+          from call_offers o join calls c on c.id = o.call_id join agents a on a.id = o.agent_id
+         where c.campaign_id = @campaignId and o.status = 'PENDING' and a.status <> 'AVAILABLE'
+        """,
+        // No "event timestamps never go back" check: an accept reads @now after its agent lock, can then wait on an offer
+        // lock held by another transaction and insert an older timestamp with a higher id. Order is asserted per scenario.
     ];
 
     public static async Task<IReadOnlyList<string>> ViolationsAsync(World world, string campaignId)

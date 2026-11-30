@@ -18,7 +18,8 @@ internal static class Invariants
             ["call_agent_mismatch"] = "select count(*) from calls c left join agents a on a.id=c.assigned_agent_id where c.status='ASSIGNED' and (a.current_call_id is distinct from c.id or a.status is distinct from 'BUSY')",
             ["agent_call_mismatch"] = "select count(*) from agents a left join calls c on c.id=a.current_call_id where a.current_call_id is not null and (c.status is distinct from 'ASSIGNED' or c.assigned_agent_id is distinct from a.id)",
             ["pending_offer_on_non_ringing_call"] = "select count(*) from call_offers o join calls c on c.id=o.call_id where o.status='PENDING' and c.status<>'RINGING'",
-            ["non_monotonic_events"] = "select count(*) from (select at, lag(at) over(partition by call_id order by id) previous from call_events) x where at<previous",
+            ["busy_without_call"] = "select count(*) from agents where (status='BUSY') <> (current_call_id is not null)",
+            ["pending_offer_for_unavailable_agent"] = "select count(*) from call_offers o join agents a on a.id=o.agent_id where o.status='PENDING' and a.status<>'AVAILABLE'",
             ["terminal_call_reopened"] = "select count(*) from call_events terminal join call_events later on later.call_id=terminal.call_id and later.id>terminal.id where terminal.type in ('call.completed','call.failed','call.abandoned','call.unanswered','call.no_agent') and later.type in ('call.ringing','call.assigned')"
         };
         long total = 0;

@@ -11,6 +11,8 @@ namespace Dispatch.Integration.Tests.Scenarios;
 /// <summary>
 /// The whole application (Program.cs wiring, real use cases, Postgres, SSE hub) on the shared Testcontainers database,
 /// driven by the world's FakeClock. Seeding goes straight to the repositories; the scenario itself goes through HTTP.
+/// Sweeps and metrics are global, not per campaign: tests stay isolated only because each World's clock starts one day
+/// earlier than the previous one (PgFixture.NewWorld) and the postgres collection runs tests one at a time.
 /// </summary>
 public sealed class ScenarioHost : IDisposable
 {

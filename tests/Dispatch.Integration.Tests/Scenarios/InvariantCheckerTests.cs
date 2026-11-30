@@ -20,15 +20,16 @@ public sealed class InvariantCheckerTests(PgFixture fixture)
         // what a buggy transaction could leave behind (only this test's campaign is touched)
         await using (var conn = await fixture.DataSource.OpenConnectionAsync())
         {
-            var args = new { callId = call.CallId, winner = agents[0], loser = agents[1], past = w.Clock.UtcNow.AddMinutes(-1) };
+            var args = new { callId = call.CallId, winner = agents[0], loser = agents[1] };
             await conn.ExecuteAsync("update agents set status = 'AVAILABLE', current_call_id = null where id = @winner", args);
             await conn.ExecuteAsync("update call_offers set status = 'PENDING' where call_id = @callId and agent_id = @loser", args);
-            await conn.ExecuteAsync("insert into call_events (call_id, type, payload, at) values (@callId, 'call.completed', '{}', @past)", args);
+            await conn.ExecuteAsync("update agents set status = 'BUSY' where id = @loser", args);
         }
 
         var violations = await InvariantChecker.ViolationsAsync(w, campaign);
         Assert.Contains(violations, v => v.Contains("is ASSIGNED to") && v.Contains("AVAILABLE"));
         Assert.Contains(violations, v => v.Contains("is PENDING on ASSIGNED call"));
-        Assert.Contains(violations, v => v.Contains("(call.completed) is older"));
+        Assert.Contains(violations, v => v.Contains("is BUSY with current_call_id null"));
+        Assert.Contains(violations, v => v.Contains("is BUSY but has PENDING offer"));
     }
 }

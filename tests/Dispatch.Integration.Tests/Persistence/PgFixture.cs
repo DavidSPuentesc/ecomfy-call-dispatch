@@ -126,7 +126,7 @@ public static class Concurrency
         var barrier = new Barrier(operations.Count);
         return Task.WhenAll(operations.Select(op => Task.Run(() =>
         {
-            barrier.SignalAndWait(TimeSpan.FromSeconds(10));
+            if (!barrier.SignalAndWait(TimeSpan.FromSeconds(10))) throw new TimeoutException("race participants never met at the barrier");
             return op();
         })));
     }

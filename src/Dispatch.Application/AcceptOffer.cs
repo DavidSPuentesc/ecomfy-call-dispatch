@@ -11,6 +11,8 @@ public sealed class AcceptOffer(ICallRepository repository, IEventPublisher publ
         var result = await repository.AcceptOfferAsync(command, clock.UtcNow, ct);
         if (!result.IsSuccess) return result;
         var value = result.Value!;
+        // t6 (docs/01-architecture.md section 7): measured after the commit, so it is a separate write like t3/t7
+        await repository.AppendEventsAsync([new DomainEvent(EventTypes.ClaimCommitted, value.CallId, value.AgentId, clock.UtcNow)], ct);
         UseCaseEvents.Emit(publisher, clock, EventTypes.CallAssigned, value.CallId, value.AgentId, data: new { callId = value.CallId, agentId = value.AgentId, assignedAt = value.AssignedAt }, at: value.AssignedAt);
         UseCaseEvents.Status(publisher, clock, new(value.AgentId, AgentStatus.BUSY, value.CallId, []));
         foreach (var agent in value.LoserAgentIds)

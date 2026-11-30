@@ -12,14 +12,14 @@ Updated after every integration. One line per package.
 | WP4 API | **integrated** 2026-11-30 (claude, approved r2; combined suite 114/114) | wp/4-api | merged | none |
 | WP5 Simulator | **integrated** (codex + claude fix round, approved r2) | wp/5-simulator | merged | load numbers: run in WP9 |
 | WP6 Dashboard | **integrated** 2026-11-30 (claude, approved r2) | wp/6-web | merged | note: stale snapshot can briefly show agent AVAILABLE |
-| WP7 Scenarios | running (claude) | wp/7-scenarios | - | WP4; add complete_races_reaper and offline_sweep_races_accept (from WP2 audit) |
+| WP7 Scenarios | **integrated** 2026-11-30 (claude; approved by code-reviewer + concurrency-auditor); follow-ups in main: t6 claim.committed written, timestamp-order invariant dropped (false positives), BUSY/PENDING invariants added, R2 documented; suite 126/126 | wp/7-scenarios | merged | optional: accept counts as heartbeat (owner) |
 | WP8 Reto 1 | **integrated** (approved); literal questions added, P7 product section 6.3 added by orchestrator | wp/8-reto1 | merged | owner to review 6.3; sections 10 and 12 consistency |
 | WP9 Docs | pending | wp/9-docs | - | WP1-WP7 |
 | WP10 Hardening | pending | wp/10-hardening | - | all |
 
 ## Definition of Done checklist (AGENTS.md section 12)
 
-- [ ] Six mandatory scenarios automated and green
+- [x] Six mandatory scenarios automated and green
 - [ ] 500-call load numbers (3 runs, hardware noted) in README
 - [ ] `check-invariants` zero violations
 - [ ] Dashboard shows mandatory metrics live
