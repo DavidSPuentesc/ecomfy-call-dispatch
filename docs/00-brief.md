@@ -7,7 +7,7 @@ Fuente: "Prueba técnica Fullstack Developer — Ecomfy" (take-home, 7-9 h de de
 1. **Reto 1:** documento estratégico de contactabilidad de leads (`docs/reto1/`), con la respuesta a la **pregunta final** (máximo una página, al final del documento, indicando contra qué número de partida se mide el 30%).
 2. **Reto 2:** MVP de distribución de llamadas en tiempo real (backend + dashboard), con simulador de telefonía.
 3. Repositorio con historial de commits legible, instrucciones de ejecución, `.env.example`, diagrama de arquitectura, pruebas con un solo comando, documentación técnica (stack, decisiones, limitaciones, mejoras a producción) y declaración de qué es implementado vs. propuesto.
-4. Declaración del uso de IA (qué herramienta y para qué) en `docs/ai-usage.md`.
+4. Declaración del uso de IA (qué herramienta y para qué) en el README, sección 15.
 
 ## Reto 1: texto literal del enunciado
 

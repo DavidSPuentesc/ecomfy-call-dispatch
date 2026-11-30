@@ -1,6 +1,6 @@
 # WP9 — Final documentation and real numbers
 
-Owner: Claude worker. Branch `wp/9-docs`. Owns: `README.md`, `docs/ai-usage.md`, `docs/decisions/**`, `docs/diagrams/**`.
+Owner: Claude worker. Branch `wp/9-docs`. Owns: `README.md`, `docs/decisions/**`, `docs/diagrams/**`.
 
 ## Goal
 The deliverable-quality README and technical documentation, with only real numbers.

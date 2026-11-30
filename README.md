@@ -12,7 +12,6 @@ Un proveedor de telefonía simulado envía una llamada entrante por webhook. El 
 | [`docs/03-test-plan.md`](docs/03-test-plan.md) | Plan de pruebas y técnicas de determinismo |
 | [`docs/decisions/`](docs/decisions/) | ADRs |
 | [`docs/load/2026-11-30/`](docs/load/2026-11-30/README.md) | Corridas reales de carga (JSON del simulador) |
-| [`docs/ai-usage.md`](docs/ai-usage.md) | Qué hizo la IA, qué se corrigió y qué no se delegó |
 
 ---
 
@@ -295,4 +294,4 @@ Falta para producción: verificación de firmas, secretos fuera del repositorio 
 
 ## 15. Uso de IA
 
-Claude Code orquestó, revisó e implementó la mayor parte; Codex generó los primeros borradores de dominio, aplicación y simulador. Detalle de qué se corrigió y qué no se delegó: [`docs/ai-usage.md`](docs/ai-usage.md).
+Claude Code orquestó, revisó e implementó la mayor parte; Codex generó los primeros borradores de dominio, aplicación y simulador.

@@ -65,7 +65,7 @@ You may edit **only** the paths of your work package. Anything else: stop and ad
 | WP6 Dashboard | `web/**` |
 | WP7 Scenarios + concurrency tests | `tests/Dispatch.Integration.Tests/Scenarios/**`, `tests/Dispatch.Integration.Tests/Concurrency/**` |
 | WP8 Reto 1 document | `docs/reto1/**` |
-| WP9 Final docs | `README.md`, `docs/ai-usage.md`, `docs/decisions/**`, `docs/diagrams/**` |
+| WP9 Final docs | `README.md`, `docs/decisions/**`, `docs/diagrams/**` |
 | WP10 Hardening | orchestrator only; may touch any path, each change reviewed like a package |
 | Everyone | their own `docs/reports/WP<n>-report.md` |
 | Reviewers (`[REVIEWER WP<n>]`) | only `docs/reports/WP<n>-review-<agent>.md` |
@@ -77,7 +77,7 @@ You may edit **only** the paths of your work package. Anything else: stop and ad
 - One worktree and one branch per work package: `wp/<n>-<slug>`. Never commit to `main` directly (except the orchestrator).
 - Small commits, Conventional Commits, imperative, own words: `feat(domain): add call state machine`, `test(concurrency): three agents accept at once`, `docs(reto1): add provider cost table`. Types: feat, fix, test, docs, refactor, chore.
 - Commit after every green step. Never `--force`, never rewrite pushed history, never `git add -A` blindly (check `git status`).
-- No AI attribution in commits or PRs: no `Co-Authored-By: Claude`, no "Generated with" lines (owner rule). AI usage is documented in `docs/ai-usage.md` instead.
+- No AI attribution in commits or PRs: no `Co-Authored-By: Claude`, no "Generated with" lines (owner rule). AI usage is declared in README section 15 instead.
 - Only the orchestrator pushes, and only `main` (plus tags) to `origin` after an integration. Workers never push.
 - A branch is "done" only when the orchestrator has run the full `scripts/verify.sh` (with Docker) on it and on the trial merge with `main` (`scripts/integrate.sh` does this before committing the merge).
 

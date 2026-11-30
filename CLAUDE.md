@@ -19,7 +19,7 @@ Owner decisions always win over this file. When a decision is hers (stack change
 
 ## Execution model
 
-- Gate 0, before WP0: `scripts/doctor.sh --codex-smoke`. If it fails (Windows sandbox blocking reads, writes, dotnet or git), Codex does not implement anything: its packages go to Claude workers, and cross-review falls back to the `code-reviewer` + `concurrency-auditor` subagents. Record the result in `docs/STATUS.md` and `docs/ai-usage.md`.
+- Gate 0, before WP0: `scripts/doctor.sh --codex-smoke`. If it fails (Windows sandbox blocking reads, writes, dotnet or git), Codex does not implement anything: its packages go to Claude workers, and cross-review falls back to the `code-reviewer` + `concurrency-auditor` subagents. Record the result in `docs/STATUS.md` and README section 15.
 - Contract first. WP0 (you, sequentially) creates the solution, DB schema, ports, DTOs and freezes `docs/02-contracts.md`, then tags `contracts-v1`. Nothing else starts before that tag (`run-agent.sh` refuses to launch code packages without it).
 - Then work in **waves** of independent packages (see `docs/work-packages/README.md`). Each package runs in its own git worktree + branch, so agents cannot overwrite each other. Ownership paths in AGENTS.md section 7 are enforced by review.
 - Workers are launched with `scripts/run-agent.sh <claude|codex> <WP>`. Run them with `run_in_background` and keep working (reviewing, writing WP0/WP2). Claude subagents defined in `.claude/agents/` can be used for reviews and research inside this session.
@@ -44,7 +44,7 @@ Owner decisions always win over this file. When a decision is hers (stack change
 
 ## Teaching mode
 
-The owner must be able to defend every line. After each integration, give a 5-line explainer: what was built, the one risky decision, the one question an evaluator would ask, and the answer. Keep `docs/ai-usage.md` honest (what AI generated, what was corrected, what was written by hand).
+The owner must be able to defend every line. After each integration, give a 5-line explainer: what was built, the one risky decision, the one question an evaluator would ask, and the answer. Keep README section 15 (AI usage) accurate.
 
 ## Slash commands
 
