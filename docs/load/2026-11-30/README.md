@@ -19,4 +19,4 @@ Lectura:
 - **e2e** incluye el tiempo de reacción simulado del bot y su cola de 500 ofertas por agente: no es latencia del servidor.
 - Saturación a propósito: 500 llamadas a la vez contra 50 agentes; cada agente gana una y queda `BUSY`, el resto termina `UNANSWERED` a los 30 s. ~25 000 ofertas por corrida.
 - Reconexiones SSE: la ráfaga de 500 ofertas llena el buffer de 256 mensajes por suscriptor; el servidor corta ese stream (diseño de WP4) y el bot se reconecta y recupera las ofertas pendientes con el snapshot.
-- Dispersión: dispatch p95 360-498 ms; el claim p99 varía mucho (353-888 ms) porque compite con la ráfaga de ofertas por el pool de 100 conexiones.
+- Dispersión: dispatch p95 360-498 ms; el claim p99 varía mucho (353-888 ms). Hipótesis no medida: compite con la ráfaga de ofertas por el pool de 100 conexiones.

@@ -31,7 +31,7 @@ Un proveedor de telefonía simulado envía una llamada entrante por webhook. El 
 
 - .NET SDK 10 (`global.json` pide 10.0.100 o superior en la misma banda).
 - Docker (Docker Desktop en Windows/macOS) para Postgres y para las pruebas de integración.
-- Node 22 o superior (las pruebas web usan `node --experimental-strip-types`).
+- Node 22.6 o superior (las pruebas web usan `node --experimental-strip-types`).
 - Windows: los scripts `.sh` se ejecutan con Git Bash o WSL.
 
 ## 3. Cómo ejecutarlo
@@ -49,13 +49,12 @@ Postgres 16 en `localhost:5432` (usuario `dispatch`, base `dispatch`), datos en 
 ### 3.2 API
 
 ```bash
-dotnet run --project src/Dispatch.Api --no-launch-profile
+dotnet run --project src/Dispatch.Api
 ```
 
-- Escucha en **http://localhost:5000** (puerto por defecto de Kestrel).
+- Escucha en **http://localhost:5000** (perfil `http` de `launchSettings.json`, entorno `Development`).
 - Las migraciones (`db/migrations/*.sql`) se aplican solas al arrancar.
-- `--no-launch-profile` importa: sin él, `dotnet run` usa `src/Dispatch.Api/Properties/launchSettings.json`, escucha en **http://localhost:5295** e ignora `ASPNETCORE_URLS`. Si se arranca así, usa `5295` en los comandos de abajo (`--base-url` del simulador y `API_URL` del dashboard).
-- Sin perfil, el entorno es `Production`. No cambia nada del comportamiento, salvo que el retraso artificial de la demo (`Dispatch__Demo__ArtificialClaimDelayMs`) se rechaza al arrancar si no es 0.
+- Con `--no-launch-profile` el entorno es `Production` y la dirección sale de `ASPNETCORE_URLS` (5000 por defecto). No cambia la lógica de negocio: solo se desactiva la página de errores de desarrollo y el retraso artificial de la demo (`Dispatch__Demo__ArtificialClaimDelayMs`) se rechaza al arrancar si no es 0.
 
 ### 3.3 Dashboard
 
@@ -65,7 +64,7 @@ API_URL=http://localhost:5000 npm --prefix web run dev        # Git Bash / Linux
 # PowerShell:  $env:API_URL="http://localhost:5000"; npm --prefix web run dev
 ```
 
-Abre http://localhost:5173 (dashboard) y http://localhost:5173/agent/AGT-001 (panel de agente). Vite redirige `/api` a `API_URL` (por defecto `http://localhost:5295`, el puerto del perfil de lanzamiento). En el dashboard, los botones **+ Agent**, **Incoming call** y **Race demo** crean datos sin usar el simulador. Con `?mock=1` la interfaz funciona sin backend (simulación en el navegador; no prueba nada de concurrencia).
+Abre http://localhost:5173 (dashboard) y http://localhost:5173/agent/AGT-001 (panel de agente). Vite redirige `/api` a `API_URL` (por defecto `http://localhost:5000`). En el dashboard, los botones **+ Agent**, **Incoming call** y **Race demo** crean datos sin usar el simulador. Con `?mock=1` la interfaz funciona sin backend (simulación en el navegador; no prueba nada de concurrencia).
 
 ### 3.4 Simulador
 
@@ -114,7 +113,7 @@ No hace falta `docker compose` para las pruebas: cada corrida crea un contenedor
 | `Dispatch__Telephony__Provider` | `simulated` | Adaptador de telefonía (único implementado) |
 | `Dispatch__Telephony__Simulated__ConnectMs` | 0 | Tiempo de conexión simulado del proveedor |
 | `Dispatch__Demo__ArtificialClaimDelayMs` | 0 | Solo demo: retraso dentro del claim para mostrar que el lock lo resiste. La API se niega a arrancar en `Production` si no es 0 |
-| `ASPNETCORE_URLS` | `http://localhost:5000` | Dirección de escucha; solo aplica con `--no-launch-profile` |
+| `ASPNETCORE_URLS` | `http://localhost:5000` | Dirección de escucha con `--no-launch-profile` (el perfil por defecto ya usa 5000) |
 
 La contraseña `dispatch_dev` es solo para el contenedor local. No hay secretos en el repositorio.
 
@@ -195,11 +194,11 @@ Máquina: Windows 11 (10.0.26200) x64, 8 CPUs lógicas, 16 GB RAM. API, Postgres
 **Dispersión entre las 3 corridas.** dispatch p50 214-291 ms, p95 360-498 ms. claim p50 30-35 ms (estable), pero claim p95 110-436 ms y p99 353-888 ms (muy variable). Throughput 14.59-14.98 llamadas/s.
 
 **Cómo leerlo.**
-- **dispatch** = `call.received` -> `offers.created` y **claim** = `accept.received` del ganador -> `call.assigned`. Ambos son marcas del servidor en `call_events`: es el **costo del servidor**. El claim incluye la espera de locks y de conexión del pool.
+- **dispatch** = `call.received` -> `offers.created` y **claim** = `accept.received` del ganador -> `call.assigned` (t5 -> marca escrita dentro de la transacción; no es t5 -> t6 `claim.committed`). Ambos son marcas del servidor en `call_events`: es el **costo del servidor**. El claim incluye la espera de locks y de conexión del pool.
 - **e2e** = `assignedAt - receivedAt` desde la API. **No es latencia del servidor**: incluye el tiempo de reacción simulado del bot (100-500 ms en el perfil `fast`) y, sobre todo, la cola de ofertas del bot: cada uno de los 50 bots recibe las 500 ofertas casi a la vez y las procesa en orden.
 - **Es una prueba de saturación a propósito**: 500 llamadas simultáneas contra 50 agentes. Cada agente gana una y queda `BUSY`; las otras 450 terminan `UNANSWERED` a los 30 s (comportamiento definido). En la corrida 2 se asignaron 49 y quedaron 451 `UNANSWERED` (un agente no ganó ninguna llamada antes del vencimiento; la causa no se investigó). Cada corrida genera unas 25 000 ofertas (500 x 50).
 - **Reconexiones SSE**: la ráfaga de 500 ofertas llena el buffer de 256 mensajes por suscriptor; el servidor corta ese stream (diseño de WP4) y el bot reconecta y recupera sus ofertas pendientes con el snapshot. Cero errores y cero violaciones de invariantes en las tres corridas.
-- **El claim p99 varía mucho** porque compite con la ráfaga de ofertas por el pool de 100 conexiones.
+- **El claim p99 varía mucho.** Hipótesis (no medida): compite con la ráfaga de ofertas por el pool de 100 conexiones. Se confirmaría con los `wait_event` de `pg_stat_activity` durante la corrida.
 - `llamadas/s` usa un cronómetro monotónico e incluye el polling del cliente a `GET /api/calls/{id}`.
 
 **Qué no se midió.** La variante base 500 llamadas / 500 agentes y la rampa (`--ramp 500,1000,2000,5000`) que pide `docs/03-test-plan.md` no se ejecutaron; no hay números de punto de quiebre. Tampoco hay latencia de red real (telefonía simulada, todo en una máquina).
@@ -212,7 +211,7 @@ Todas las marcas se guardan en `call_events` con la hora de `IClock` (reloj de p
 |---|---|---|
 | t0 | `call.received` | hora de entrada del webhook, guardada dentro de la transacción de recepción (`PgCallRepository.ReceiveCallAsync`) |
 | t1 | `call.persisted` | justo después del `INSERT ... ON CONFLICT DO NOTHING` |
-| t2 | `offers.created` | después de bloquear candidatos (`FOR SHARE`) e insertar las ofertas |
+| t2 | `offers.created` | después de bloquear candidatos (`FOR SHARE`), justo antes de insertar las ofertas |
 | t3 | `offer.sent` (por agente) | al escribir y vaciar el frame SSE de `offer.created` en el stream del agente (`StreamEndpoints`) |
 | t4 | `offer.delivered` (opcional) | `POST /api/calls/{id}/ack` del cliente |
 | t5 | `accept.received` | hora de entrada del `POST .../accept`, guardada dentro de la transacción del claim |
@@ -224,7 +223,7 @@ Tramos útiles: t0->t2 = dispatch (servidor), t2->t3 = entrega SSE, t3->t4 = red
 **Cómo optimizar, según el tramo que crezca.**
 - t0->t2 (dispatch): un solo `INSERT ... SELECT unnest(...)` ya crea todas las ofertas; el siguiente paso sería un índice que cubra la elegibilidad (campaña + producto + estado) y limitar ring-all a N agentes por llamada si la cola de ofertas crece.
 - t2->t3: la ráfaga satura el buffer de 256 por suscriptor (reconexiones en la tabla de carga). Opciones: buffer mayor, agrupar ofertas por agente, o no ofrecer llamadas a un agente que ya tiene muchas pendientes.
-- t5->t6: hoy domina la espera por el pool de conexiones durante la ráfaga (claim p99 hasta 888 ms con p50 ~33 ms). Opciones: separar un pool o un límite de concurrencia para los claims, medir `pg_stat_activity` para confirmar la espera, y transacciones más cortas.
+- t5->t6: hipótesis (no medida): domina la espera por el pool de conexiones durante la ráfaga (claim p99 hasta 888 ms con p50 ~33 ms). Opciones: separar un pool o un límite de concurrencia para los claims, medir `pg_stat_activity` para confirmar la espera, y transacciones más cortas.
 - Medir siempre por tramo, nunca solo el e2e: el e2e de la tabla mide al bot, no al servidor.
 
 ## 10. Escalar a varias instancias (propuesto, no implementado)
@@ -241,7 +240,7 @@ El dominio y los casos de uso no conocen tipos del proveedor. Para conectar, por
 
 1. Un nuevo `IProviderEventMapper` (como `SimulatedEventMapper`): valida la firma del webhook, traduce `CallSid`/`CallStatus` a `call.incoming` / `call.hangup` / `call.completed` y usa el `CallSid` como `provider_call_id`.
 2. Una nueva implementación de `ITelephonyProvider` (como `SimulatedProvider`) que hace `RingAgentAsync` (marcar al agente), `ConnectAsync` (puente entre prospecto y agente) y `HangupAsync` con la API REST del proveedor.
-3. Registro por configuración: `Dispatch__Telephony__Provider=twilio`. La ruta ya es `POST /api/webhooks/telephony/{provider}`.
+3. Registro por configuración: `Dispatch__Telephony__Provider=twilio`, añadiendo su rama en `TelephonyServiceCollectionExtensions` (hoy cualquier valor distinto de `simulated` falla al arrancar). La ruta ya es `POST /api/webhooks/telephony/{provider}`.
 4. La idempotencia ya está resuelta por `UNIQUE(provider, provider_call_id)`: los reintentos del proveedor reciben 200 con `duplicate: true`.
 
 Falta para producción: verificación de firmas, secretos fuera del repositorio y medir latencias de red reales.

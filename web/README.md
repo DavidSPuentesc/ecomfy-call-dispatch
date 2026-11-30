@@ -1,7 +1,7 @@
 # web — dashboard y panel de agente
 
 ```
-npm --prefix web run dev      # http://localhost:5173  (proxy /api -> API_URL, por defecto http://localhost:5295)
+npm --prefix web run dev      # http://localhost:5173  (proxy /api -> API_URL, por defecto http://localhost:5000)
 npm --prefix web test         # pruebas de lógica pura y del mock (node:test, sin dependencias extra)
 npm --prefix web run build    # tsc + vite build
 ```

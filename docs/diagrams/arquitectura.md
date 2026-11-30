@@ -14,7 +14,7 @@ flowchart LR
 
     subgraph API["Dispatch.Api (ASP.NET Core)"]
         WH["POST /api/webhooks/telephony/{provider}"]
-        REST["REST /api/agents, /api/calls, /api/metrics"]
+        REST["REST /api/agents, /api/calls, /api/metrics/snapshot"]
         SSE["SSE /api/stream/dashboard<br/>/api/stream/agents/{id}"]
         SWEEP["SweeperHostedService<br/>(cada 1 s)"]
     end
