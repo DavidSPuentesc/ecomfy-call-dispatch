@@ -1,6 +1,2 @@
-:root {
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  line-height: 1.4;
-  color-scheme: light dark;
-}
+:root { line-height: 1.4; color-scheme: dark; }
 body { margin: 0; }

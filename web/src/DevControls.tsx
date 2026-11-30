@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api } from './api.ts'
 import { conflictMessage, short, summarizeAccepts, type AcceptOutcome } from './logic.ts'
+import { Icon, SectionHead } from './ui.tsx'
 
 const CAMPAIGN = 'HEALTH_INSURANCE'
 const PRODUCT = 'MEDICARE'
@@ -41,13 +42,13 @@ const shuffled = <T,>(xs: T[]) => xs.map(x => [Math.random(), x] as const).sort(
 
 /** Dev-only controls. The race demo mirrors `Dispatch.Simulator demo-race`: 3 agents accept one call at once. */
 export function DevControls() {
-  const [log, setLog] = useState<string[]>([])
+  const [log, setLog] = useState<[string, string][]>([])
   const [agentCount, setAgentCount] = useState(5)
   const [callCount, setCallCount] = useState(3)
   const [autoAccept, setAutoAccept] = useState(true)
   const [talkSeconds, setTalkSeconds] = useState(10)
   const [busy, setBusy] = useState(false)
-  const say = (line: string) => setLog(l => [`${new Date().toLocaleTimeString()}  ${line}`, ...l].slice(0, 40))
+  const say = (line: string) => setLog(l => [[new Date().toLocaleTimeString(), line] as [string, string], ...l].slice(0, 60))
 
   async function onCreateAgent() {
     await ensureCampaign()
@@ -118,28 +119,46 @@ export function DevControls() {
     location.reload() // the dashboard stream re-sends a fresh (empty) snapshot on connect
   }
 
+  const num = (set: (n: number) => void) => (e: { target: { value: string } }) => set(Math.max(1, Number(e.target.value) || 1))
   return (
-    <section aria-label="Dev controls" className="dev">
-      <h2>Dev controls</h2>
-      <div className="buttons">
-        <button onClick={onCreateAgent} aria-label="Create an available agent">+ Agent</button>
-        <button disabled={busy} onClick={() => onBurst(1)} aria-label="Simulate one incoming call">☎ Incoming call</button>
-        <button onClick={onRace} aria-label="Run the race demo: three agents accept one call at once">⚡ Race demo</button>
-        <button onClick={onReset} aria-label="Delete all data and start over">🗑 Reset</button>
+    <section aria-label="Dev controls" className="section">
+      <SectionHead n="03" title="Dev controls" />
+      <div className="dev-grid">
+        <div className="card pad stack">
+          <div className="buttons">
+            <button className="btn" onClick={onCreateAgent} aria-label="Create an available agent"><Icon name="userPlus" />Agent</button>
+            <button className="btn" disabled={busy} onClick={() => onBurst(1)} aria-label="Simulate one incoming call"><Icon name="phoneIn" />Incoming call</button>
+            <button className="btn" onClick={onRace} aria-label="Run the race demo: three agents accept one call at once"><Icon name="zap" />Race demo</button>
+            <button className="btn danger" onClick={onReset} aria-label="Delete all data and start over"><Icon name="reset" />Reset</button>
+          </div>
+          <div className="rule" />
+          <span className="eyebrow">Simultaneous test</span>
+          <div className="fields">
+            <label>Agents<input type="number" min={1} max={100} value={agentCount} onChange={num(setAgentCount)} /></label>
+            <label>Calls<input type="number" min={1} max={100} value={callCount} onChange={num(setCallCount)} /></label>
+            <label>Talk time (s)<input type="number" min={1} max={300} value={talkSeconds} onChange={num(setTalkSeconds)} /></label>
+          </div>
+          <label className="check">
+            <input type="checkbox" checked={autoAccept} onChange={e => setAutoAccept(e.target.checked)} />Agents accept automatically
+          </label>
+          <p className="muted small">
+            {autoAccept
+              ? 'Every agent tries to accept every ringing call at the same moment: a real race. Each call must end with exactly one winner.'
+              : 'Calls ring and wait: open an agent panel and accept by hand within 30 s.'}
+          </p>
+          <div className="buttons">
+            <button className="btn" disabled={busy} onClick={onAddAgents}><Icon name="users" />Add agents</button>
+            <button className="btn primary" disabled={busy} onClick={() => onBurst(callCount)}>Launch calls at once<Icon name="arrowR" /></button>
+          </div>
+        </div>
+        <div className="card log-card">
+          <div className="eyebrow row"><Icon name="terminal" />Event log</div>
+          <div aria-live="polite" className="log">
+            {log.map(([t, msg], i) => <div key={i} className="log-line"><span className="log-t">{t}</span><span>{msg}</span></div>)}
+            {log.length === 0 && <span className="muted">No events yet.</span>}
+          </div>
+        </div>
       </div>
-      <h3>Simultaneous test</h3>
-      <div className="buttons">
-        <label>Agents <input type="number" min={1} max={100} value={agentCount}
-          onChange={e => setAgentCount(Math.max(1, Number(e.target.value)))} /></label>
-        <button disabled={busy} onClick={onAddAgents}>+ Add agents</button>
-        <label>Calls <input type="number" min={1} max={100} value={callCount}
-          onChange={e => setCallCount(Math.max(1, Number(e.target.value)))} /></label>
-        <label><input type="checkbox" checked={autoAccept} onChange={e => setAutoAccept(e.target.checked)} /> agents accept automatically</label>
-        <label>Talk time (s) <input type="number" min={1} max={300} value={talkSeconds}
-          onChange={e => setTalkSeconds(Math.max(1, Number(e.target.value)))} /></label>
-        <button disabled={busy} onClick={() => onBurst(callCount)}>☎☎ Launch calls at once</button>
-      </div>
-      <pre aria-live="polite" className="log">{log.join('\n')}</pre>
     </section>
   )
 }

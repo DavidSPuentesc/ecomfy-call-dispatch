@@ -18,12 +18,6 @@ export const secondsLeft = (ringExpiresAt: string, nowMs: number): number =>
 export const isStale = (a: AgentDto, nowMs: number, ttlMs: number): boolean =>
   a.status === 'BUSY' && a.lastSeenAt != null && nowMs - Date.parse(a.lastSeenAt) > ttlMs
 
-// Icon + text so status never relies on color alone.
-export const callStatusIcon: Record<CallStatus, string> = {
-  RECEIVED: '…', RINGING: '🔔', ASSIGNED: '✔', COMPLETED: '■',
-  UNANSWERED: '⏱', NO_AGENT_AVAILABLE: '∅', ABANDONED: '✖', FAILED: '⚠',
-}
-export const agentStatusIcon: Record<AgentStatus, string> = { AVAILABLE: '✔', BUSY: '☎', OFFLINE: '○' }
 
 const terminalStatus: Record<string, CallStatus> = {
   'call.unanswered': 'UNANSWERED',
