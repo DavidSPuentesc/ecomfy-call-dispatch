@@ -9,10 +9,10 @@ Updated after every integration. One line per package.
 | WP1 Domain | **integrated** (codex code, orchestrator verified+committed; approved by claude reviewer) | wp/1-domain | - | none |
 | WP2 Persistence | **integrated** (orchestrator; concurrency audit fixed: sweep FOR NO KEY UPDATE) | wp/2-persistence | merged | none |
 | WP3 Application | **integrated** (codex + claude fix round, approved r2) | wp/3-application | merged | none |
-| WP4 API | fix + wiring round running (claude) | wp/4-api | 5c494d2 | review blocker: sweeper cancellation filter |
-| WP5 Simulator | **integrated** (codex + claude fix round, approved r2) | wp/5-simulator | merged | load numbers need WP4 |
-| WP6 Dashboard | fix round running (claude) | wp/6-web | - | review blocker: stale snapshot reopens offers |
-| WP7 Scenarios | ready after WP4 | wp/7-scenarios | - | WP4; add complete_races_reaper and offline_sweep_races_accept (from WP2 audit) |
+| WP4 API | **integrated** 2026-11-30 (claude, approved r2; combined suite 114/114) | wp/4-api | merged | none |
+| WP5 Simulator | **integrated** (codex + claude fix round, approved r2) | wp/5-simulator | merged | load numbers: run in WP9 |
+| WP6 Dashboard | **integrated** 2026-11-30 (claude, approved r2) | wp/6-web | merged | note: stale snapshot can briefly show agent AVAILABLE |
+| WP7 Scenarios | running (claude) | wp/7-scenarios | - | WP4; add complete_races_reaper and offline_sweep_races_accept (from WP2 audit) |
 | WP8 Reto 1 | **integrated** (approved) | wp/8-reto1 | merged | before delivery: paste literal Reto 1 questions into docs/00-brief.md |
 | WP9 Docs | pending | wp/9-docs | - | WP1-WP7 |
 | WP10 Hardening | pending | wp/10-hardening | - | all |
