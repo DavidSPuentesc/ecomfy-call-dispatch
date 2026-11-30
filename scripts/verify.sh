@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Verification entry point used by workers, reviewers and the orchestrator.
 # Usage: scripts/verify.sh [--unit] [--race] [--repeat N] [--filter EXPR]
-#   --unit       build + Domain and Application tests only (no Docker needed; used by sandboxed workers)
+#   --unit       build + Domain, Application and Simulator tests only (no Docker needed; used by sandboxed workers)
 #   --race       build + the simultaneous-accept race tests only (needs Docker)
 #   --repeat N   repeat the test run N times (determinism check)
 #   --filter     dotnet test filter expression, e.g. "FullyQualifiedName~Scenarios"
@@ -33,7 +33,7 @@ run_tests() {
   if [ "$RACE" -eq 1 ]; then
     dotnet test tests/Dispatch.Integration.Tests --no-build --nologo --filter "FullyQualifiedName~three_agents_accept_simultaneously"
   elif [ "$UNIT" -eq 1 ]; then
-    for p in tests/Dispatch.Domain.Tests tests/Dispatch.Application.Tests; do
+    for p in tests/Dispatch.Domain.Tests tests/Dispatch.Application.Tests tests/Dispatch.Simulator.Tests; do
       if [ -n "$FILTER" ]; then dotnet test "$p" --no-build --nologo --filter "$FILTER"
       else dotnet test "$p" --no-build --nologo; fi
     done
