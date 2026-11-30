@@ -1,13 +1,18 @@
 // Thin I/O layer: real backend via fetch + EventSource, or the in-browser mock with ?mock=1.
-import { createMockBackend, startMockTraffic, type MockBackend } from '../mock/mockBackend.ts'
+import type { MockBackend } from '../mock/mockBackend.ts'
 
 export const isMock = new URLSearchParams(location.search).get('mock') === '1'
 /** Keeps ?mock=1 on internal links. */
 export const link = (path: string) => (isMock ? `${path}?mock=1` : path)
 
-let mock: MockBackend | null = null
-function getMock(): MockBackend {
-  if (!mock) { mock = createMockBackend(); startMockTraffic(mock) }
+// Dynamic import keeps the mock in its own chunk, loaded only with ?mock=1.
+let mock: Promise<MockBackend> | null = null
+function getMock(): Promise<MockBackend> {
+  mock ??= import('../mock/mockBackend.ts').then(m => {
+    const b = m.createMockBackend()
+    m.startMockTraffic(b)
+    return b
+  })
   return mock
 }
 
@@ -15,7 +20,7 @@ export interface ApiResult<T = unknown> { status: number; ok: boolean; data: T; 
 
 export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<ApiResult<T>> {
   if (isMock) {
-    const r = getMock().handle(method, path, body ?? {})
+    const r = (await getMock()).handle(method, path, body ?? {})
     return { status: r.status, ok: r.status < 300, data: r.body as T, code: errorCode(r.body) }
   }
   try {
@@ -52,9 +57,15 @@ export function subscribe(
   onConnection: (connected: boolean) => void = () => {},
 ): () => void {
   if (isMock) {
-    onConnection(true)
-    onOpen()
-    return getMock().subscribe(path, onEvent)
+    let unsub: (() => void) | null = null
+    let stopped = false
+    void getMock().then(m => {
+      if (stopped) return
+      unsub = m.subscribe(path, onEvent)
+      onConnection(true)
+      onOpen()
+    })
+    return () => { stopped = true; unsub?.() }
   }
   let es: EventSource | null = null
   let retry: ReturnType<typeof setTimeout> | undefined
