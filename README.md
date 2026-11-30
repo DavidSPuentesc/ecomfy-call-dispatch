@@ -254,7 +254,7 @@ Falta para producción: verificación de firmas, secretos fuera del repositorio 
 - En el panel de agente, un snapshot atrasado puede mostrar al agente `AVAILABLE` un instante; el siguiente evento lo corrige. Las ofertas ya cerradas no reaparecen.
 - Sin autenticación: la identidad del agente viaja en la ruta o el cuerpo.
 - Un solo nodo de base de datos y hub SSE en memoria (una sola instancia de API).
-- Sin cola de espera para llamadas sin agentes; sin tiempo de descanso (wrap-up) tras una llamada.
+- Sin cola de espera para llamadas sin agentes (diseño en la sección 14.1); sin tiempo de descanso (wrap-up) tras una llamada.
 - Telefonía simulada: las latencias de red reales no están medidas.
 - No probados automáticamente: el `: ping` SSE de 15 s y los bucles `PeriodicTimer` en sí (sus cuerpos sí: `SweeperService.TickAsync`, `MetricsTicker.TickAsync`).
 
@@ -279,7 +279,7 @@ Falta para producción: verificación de firmas, secretos fuera del repositorio 
 | Varias instancias (bus SSE, PgBouncer) | Propuesto | Sección 10 |
 | Outbox para eventos SSE | Propuesto | Hoy: resincronización por snapshot |
 | Autenticación de agentes y del webhook | Propuesto | |
-| Cola de espera para llamadas sin agente, wrap-up | Propuesto | |
+| Cola de espera con contestadora, wrap-up | Propuesto | Sección 14.1 |
 | Round Robin / batch / comparador de estrategias | No se hace | ADR-002 |
 
 ## 14. Camino a producción
@@ -288,9 +288,22 @@ Falta para producción: verificación de firmas, secretos fuera del repositorio 
 2. Adaptador del proveedor real y medición de latencias de red (sección 11).
 3. Outbox transaccional para los avisos SSE.
 4. Bus de fan-out (`LISTEN/NOTIFY` o Redis pub/sub) y varias instancias detrás de un balanceador, con PgBouncer (sección 10).
-5. Cola de espera y wrap-up configurables.
+5. Cola de espera con contestadora (sección 14.1) y wrap-up configurable.
 6. Observabilidad: exportar las métricas (`transactionRetries`, `lostClaims`, tramos t0-t7) a Prometheus/OpenTelemetry con alertas.
 7. Completar la carga: variante 500 / 500, rampa hasta el punto de quiebre y corrida en un entorno separado de la máquina de desarrollo.
+
+### 14.1 Cola de espera con contestadora (propuesta, no implementada)
+
+Hoy, si no hay agente elegible, la llamada termina como `NO_AGENT_AVAILABLE`; si llegan más llamadas que agentes libres, las sobrantes suenan 30 s y terminan `UNANSWERED`. La propuesta: contestar al prospecto con un mensaje automático, decirle su posición en la fila, poner música en espera y ofrecer su llamada al primer agente que se libere.
+
+- **Cuándo usarla:** solo si hay agentes elegibles conectados pero ocupados. Si no hay ninguno conectado (o es fuera de horario), ofrecer de inmediato devolución de llamada o buzón; decir "un agente lo atenderá" sería prometer algo falso.
+- **Límites:** espera máxima configurable (a calibrar con datos), tamaño máximo de la cola por grupo de agentes y una salida en cualquier momento ("marque 1 y lo llamamos").
+- **Concurrencia:** la cola decide *qué llamada* se ofrece; ring-all sigue decidiendo *qué agente* la gana, con el mismo claim atómico de la sección 5. Estados nuevos: `QUEUED` antes de `RINGING`, y `QUEUE_TIMEOUT` como final. Un despachador corre cuando entra una llamada, cuando un agente queda libre y en el barrido de cada segundo; toma la llamada más antigua de cada grupo bajo un advisory lock por grupo (`pg_advisory_xact_lock`), para que dos instancias no ofrezcan la misma. `FOR UPDATE SKIP LOCKED` solo no basta: saltaría la cabeza de la fila y rompería el orden. Si se liberan varios agentes a la vez, las siguientes llamadas se ofrecen a grupos de agentes distintos para no desperdiciar capacidad. Un cuelgue en espera es `ABANDONED`, con el mismo `WHERE` de estado esperado que hoy.
+- **Posición y espera honestas:** posición = 1 + llamadas activas por delante en la misma cola (`order by enqueued_at, id`), y solo entre llamadas que atiende el mismo grupo de agentes; si no, el "tercero" puede pasar antes que el "primero". Espera estimada = llamadas por delante / ritmo reciente de asignaciones del grupo, anunciada como rango ("entre 1 y 3 minutos"). Sin datos suficientes, no se anuncia.
+- **Costo:** el minuto en espera se paga al proveedor. Ejemplo con Twilio `<Enqueue>` y entrada local a US$0.0085/min (precio publicado, **a validar**): 1,000 llamadas × 2 min ≈ US$17. Se compara con el valor de un contacto en vivo recuperado.
+- **Cumplimiento:** un mensaje automático dentro de una llamada que inició el prospecto no es la llamada saliente que regula la TCPA; la devolución de llamada sí es saliente y necesita consentimiento, horario y DNC (Reto 1, sección 8). Si se graba, el aviso depende del estado (algunos exigen consentimiento de todas las partes).
+- **Métricas nuevas:** llamadas rescatadas por la cola, abandono según el tiempo de espera, espera p50/p95 y costo por contacto rescatado. Una llamada que contesta la contestadora no cuenta como asignada.
+- **Por qué no está en el MVP:** exige control de audio del proveedor real, añade carreras nuevas (cuelgue en espera contra oferta), un despachador y reconciliación. No cabe en 7-9 h sin poner en riesgo el claim, que es el criterio principal. Además, su valor depende de que la falta de agentes sea por picos cortos y no por falta permanente de personal: con falta permanente la cola solo crece. Es un dato a pedir a Ecomfy.
 
 ## 15. Uso de IA
 

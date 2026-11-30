@@ -13,7 +13,7 @@ Preguntas literales del enunciado (ver `docs/00-brief.md`) y dónde se responden
 | P1. ¿Cuáles consideras que son las principales causas del problema de contactabilidad? | 2, 3 |
 | P2. ¿Cómo diagnosticarías por qué las llamadas no están llegando o no están siendo contestadas? | 2 (dato por capa), 6.1 (componente 1), 9 |
 | P3. ¿Qué solución tecnológica desarrollarías desde Ecomfy para abordar este problema? | 6 |
-| P4. ¿Cómo podríamos ayudar a los agentes a mejorar sus tasas de contacto? | 4, 5, 6.1 (componentes 2 y 5) |
+| P4. ¿Cómo podríamos ayudar a los agentes a mejorar sus tasas de contacto? | 4, 5, 6.1 (componentes 2, 5 y 7), 6.4 |
 | P5. ¿Qué servicios, APIs o proveedores externos integrarías? | 7 |
 | P6. ¿Cómo implementarías un sistema de seguimiento y medición de resultados? | 9, 10 |
 | P7. ¿Cómo convertirías esta solución en un producto que podamos comercializar o incluir dentro de nuestra plataforma? | 6.3 |
@@ -139,6 +139,7 @@ Viabilidad = qué tan probable es que Ecomfy pueda ejecutarla con su modelo de n
 4. **Motor de cumplimiento.** Hora local del prospecto por estado, ventanas permitidas, registro de consentimiento y propagación de bajas.
 5. **Asistencia al agente.** Guía paso a paso del Free Caller Registry, monitoreo de reputación de sus números (con autorización) y alertas.
 6. **Pilotos (después).** Branded calling y SMS previo, cada uno con grupo de control.
+7. **Llamadas entrantes sin agente libre.** Cola corta con contestadora o devolución de llamada cuando el prospecto llama y todos los agentes están ocupados (sección 6.4).
 
 ### 6.2 Arquitectura (propuesta, no implementada)
 
@@ -180,6 +181,23 @@ La idea: Ecomfy no vende "llamadas", vende leads. El producto es que esos leads 
 Por qué en ese orden: lo incluido es barato y lo controla Ecomfy; el panel crea el canal de datos sin el cual nada se puede medir; los complementos de pago solo se venden con evidencia del piloto, no con cifras del proveedor. Dentro de la plataforma, todo cuelga del mismo flujo del Reto 2 (ingesta → validación → cumplimiento → distribución) y de adaptadores por proveedor, de modo que cambiar de Hiya a Telnyx no cambia el producto.
 
 Riesgo comercial: si los agentes no comparten eventos del dialer, el panel y la medición quedan cojos. Mitigación: integraciones con los dialers/CRM más usados por los agentes de Ecomfy (dato a pedir, sección 11) y el panel como condición para acceder a los complementos.
+
+### 6.4 Cuando el prospecto llama y no hay agente libre (propuesta)
+
+Cuando el prospecto devuelve la llamada, el contacto ya está hecho: es el lead más caliente del embudo. En el motor del Reto 2 esa llamada hoy se pierde si no hay agente libre (`NO_AGENT_AVAILABLE`, o `UNANSWERED` tras 30 s de timbre). Perderla anula todo el trabajo de contactabilidad previo.
+
+| Opción | Cuándo | Costo y riesgo |
+|---|---|---|
+| Cola corta con contestadora: mensaje, posición en la fila, música, y la llamada pasa al primer agente que se libere | Hay agentes elegibles conectados pero ocupados (pico corto) | Cada minuto en espera se paga al proveedor; esperas largas aumentan el abandono |
+| Devolución de llamada ("marque 1 y lo llamamos") | Espera larga o incierta | Más barata que la espera, pero es una llamada saliente: consentimiento, horario y DNC (sección 8) |
+| Buzón de voz | Fuera de horario o sin agentes conectados | Simple, pero se pierde la conversación inmediata |
+| Desborde a otra agencia autorizada | Hay un socio con agentes elegibles libres | Requiere acuerdos comerciales, licencias por estado y aviso al prospecto |
+
+Recomendación: cola corta con tiempo máximo y salida a devolución de llamada en cualquier momento; buzón si no hay nadie conectado. La posición y la espera se anuncian solo si son honestas: dentro del mismo grupo de agentes y como rango, no como cuenta regresiva. El diseño técnico (estados, despachador, concurrencia, costo) está en el README, sección 14.1.
+
+Medición: llamadas entrantes rescatadas, abandono según el tiempo de espera, espera p50/p95 y costo por contacto rescatado. Una llamada que contesta la contestadora no cuenta como contacto. Antes de construirla, hace falta el dato 11 de la sección 11: si las llamadas se pierden por picos cortos, la cola ayuda; si es falta de personal sostenida, la cola solo crece.
+
+> **Qué preguntaría un evaluador:** "¿Por qué no la implementaste en el MVP?" — Porque exige control de audio del proveedor real y añade carreras nuevas (cuelgue en espera contra oferta). En 7-9 h preferí dejar el claim atómico probado y la cola diseñada, no a medias.
 
 ## 7. Proveedores, servicios y costo aproximado
 
@@ -264,6 +282,7 @@ No es asesoría legal; cada punto se valida con un abogado de TCPA antes de oper
 8. Contrato con agentes: quién es responsable de cumplimiento y de los números.
 9. Si los agentes ya usan branded calling, registro o monitoreo de reputación.
 10. Conversión a venta por lead, para el guardarraíl.
+11. Llamadas entrantes de prospectos (devoluciones de llamada): volumen por hora, cuántas no encuentran agente libre y si esos picos son cortos o falta de personal sostenida.
 
 Mientras no estén, valen los supuestos S1-S4 de la sección 1.
 
