@@ -133,3 +133,24 @@ export function conflictMessage(code: string): string {
     default: return `Request failed: ${code}`
   }
 }
+
+export interface AcceptOutcome { callId: string; ok: boolean; code: string | null }
+export interface RaceSummary { calls: number; oneWinner: number; manyWinners: number; noWinner: number; lost: Record<string, number> }
+
+/** Groups the accepts of a bulk test by call: every call must end with at most one winner. */
+export function summarizeAccepts(outcomes: AcceptOutcome[]): RaceSummary {
+  const winners = new Map<string, number>()
+  const lost: Record<string, number> = {}
+  for (const o of outcomes) {
+    winners.set(o.callId, (winners.get(o.callId) ?? 0) + (o.ok ? 1 : 0))
+    if (!o.ok) lost[o.code ?? 'UNKNOWN'] = (lost[o.code ?? 'UNKNOWN'] ?? 0) + 1
+  }
+  const counts = [...winners.values()]
+  return {
+    calls: counts.length,
+    oneWinner: counts.filter(n => n === 1).length,
+    manyWinners: counts.filter(n => n > 1).length,
+    noWinner: counts.filter(n => n === 0).length,
+    lost,
+  }
+}

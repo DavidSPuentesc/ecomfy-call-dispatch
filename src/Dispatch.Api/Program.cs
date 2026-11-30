@@ -65,6 +65,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapDispatchApi(demoClaimDelayMs);
 app.MapTelephonyWebhooks();
 app.MapStreams();
+if (app.Environment.IsDevelopment()) app.MapDevEndpoints();
 
 app.Run();
 

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   applyAgentEvent, applyDashboardEvent, conflictMessage, emptyDashboard,
-  formatMs, formatPercent, isStale, secondsLeft,
+  formatMs, formatPercent, isStale, secondsLeft, summarizeAccepts,
 } from './logic.ts'
 import type { AgentDto, CallDto } from './types.ts'
 
@@ -100,4 +100,13 @@ test('conflictMessage maps contract codes', () => {
   assert.match(conflictMessage('ALREADY_TAKEN'), /already taken/i)
   assert.match(conflictMessage('RETRY_EXHAUSTED'), /retry/i)
   assert.match(conflictMessage('SOMETHING_NEW'), /SOMETHING_NEW/)
+})
+
+test('summarizeAccepts counts winners per call and losses by code', () => {
+  const s = summarizeAccepts([
+    { callId: 'a', ok: true, code: null }, { callId: 'a', ok: false, code: 'ALREADY_TAKEN' },
+    { callId: 'b', ok: false, code: 'AGENT_NOT_AVAILABLE' }, { callId: 'b', ok: false, code: 'AGENT_NOT_AVAILABLE' },
+    { callId: 'c', ok: true, code: null }, { callId: 'c', ok: true, code: null },
+  ])
+  assert.deepEqual(s, { calls: 3, oneWinner: 1, manyWinners: 1, noWinner: 1, lost: { ALREADY_TAKEN: 1, AGENT_NOT_AVAILABLE: 2 } })
 })
