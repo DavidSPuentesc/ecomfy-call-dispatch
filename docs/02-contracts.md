@@ -56,7 +56,7 @@ Respuestas: `call.incoming` -> 201 `{ "callId": "<uuid>", "status": "RINGING" | 
 
 `CallDto`: `{ id, providerCallId, from, campaignId, product, status, assignedAgentId, receivedAt, ringingAt, assignedAt, endedAt, endReason, assignmentMs, ringMs, providerConnectMs }`.
 
-`MetricsDto`: `{ incoming, ringing, assigned, unanswered, noAgent, abandoned, agentsAvailable, agentsBusy, agentsOffline, avgAssignmentMs, p50AssignmentMs, p95AssignmentMs, p99AssignmentMs, offersPerCall, lostClaims, abandonmentRate, staleAgents }`.
+`MetricsDto`: `{ incoming, ringing, assigned, unanswered, noAgent, abandoned, agentsAvailable, agentsBusy, agentsOffline, avgAssignmentMs, p50AssignmentMs, p95AssignmentMs, p99AssignmentMs, offersPerCall, lostClaims, abandonmentRate, staleAgents, transactionRetries }` (`transactionRetries`: reintentos por `40P01`/`40001`; con el orden de locks debería ser 0).
 
 ## SSE
 
@@ -77,3 +77,7 @@ Respuestas: `call.incoming` -> 201 `{ "callId": "<uuid>", "status": "RINGING" | 
 ## Configuración (`appsettings` + variables de entorno, ver `.env.example`)
 
 `ConnectionStrings__Postgres`, `Dispatch__RingTimeoutSeconds=30`, `Dispatch__HeartbeatTtlSeconds=15`, `Dispatch__AssignedGraceSeconds=60`, `Dispatch__SweepIntervalMs=1000`, `Dispatch__Telephony__Provider=simulated`.
+
+## Tipos en código (WP0)
+
+Los contratos de arriba viven como tipos C# en `src/Dispatch.Application` (`Commands.cs`, `Results.cs`, `Ports.cs`, `Result.cs`) y `src/Dispatch.Domain` (`Statuses.cs`, `DomainEvents.cs`). Los estados se escriben igual en la base, en C# y en JSON (`NO_AGENT_AVAILABLE`), así que no hay capa de traducción; la API serializa enums como texto. `GET /api/calls/{id}` devuelve `CallDto` con `offers`; en las listas `offers` es `null`.
