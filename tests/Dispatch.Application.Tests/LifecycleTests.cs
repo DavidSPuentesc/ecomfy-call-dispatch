@@ -161,18 +161,61 @@ public sealed class LifecycleTests
     }
 
     [Fact]
-    public async Task sweeper_tick_uses_monotonic_interval()
+    public async Task sweeper_tick_always_sweeps_and_is_idempotent()
     {
         var store = Store("one");
-        var sweeper = new SweeperService(new(store, _events, _clock), new(store, _events, _clock), _clock, new());
+        var sweeper = new SweeperService(new(store, _events, _clock), new(store, _events, _clock));
         await sweeper.TickAsync();
         var call = (await new ReceiveCall(store, _events, _clock).ExecuteAsync(Incoming())).Value!;
-        _clock.Advance(TimeSpan.FromSeconds(30));
+        // Back-dated ring start: the next tick, with no time elapsed, must still sweep (the host owns the interval).
+        store.Calls[call.CallId] = store.Calls[call.CallId] with { RingingAt = _clock.UtcNow.AddSeconds(-30) };
         await sweeper.TickAsync();
         Assert.Equal(CallStatus.UNANSWERED, store.Calls[call.CallId].Status);
         var count = _events.Events.Count;
         await sweeper.TickAsync();
         Assert.Equal(count, _events.Events.Count);
+    }
+
+    [Fact]
+    public async Task accept_fans_out_assigned_taken_and_cancels_winner_other_offers()
+    {
+        var store = Store("one", "two");
+        var receive = new ReceiveCall(store, _events, _clock);
+        var first = (await receive.ExecuteAsync(Incoming("first"))).Value!;
+        var second = (await receive.ExecuteAsync(Incoming("second"))).Value!;
+        _events.Events.Clear();
+
+        var accepted = (await new AcceptOffer(store, _events, _clock).ExecuteAsync(new(first.CallId, "one"))).Value!;
+
+        // AgentId + CallId set: the publisher routes it to the winner's stream and the dashboard.
+        var assigned = Assert.Single(_events.Events, e => e.Type == EventTypes.CallAssigned);
+        Assert.Equal((first.CallId, "one", accepted.AssignedAt), (assigned.CallId!.Value, assigned.AgentId!, assigned.At));
+        var taken = Assert.Single(_events.Events, e => e.Type == EventTypes.CallTaken);
+        Assert.Equal((first.CallId, "two"), (taken.CallId!.Value, taken.AgentId!));
+        Assert.Contains(_events.Events, e => e.Type == EventTypes.OfferCancelled && e.CallId == first.CallId && e.AgentId == "two");
+        Assert.Contains(_events.Events, e => e.Type == EventTypes.OfferCancelled && e.CallId == second.CallId && e.AgentId == "one");
+        Assert.DoesNotContain(_events.Events, e => e.Type == EventTypes.OfferCancelled && e.CallId == second.CallId && e.AgentId == "two");
+        Assert.Contains(_events.Events, e => e.Type == EventTypes.AgentStatusChanged && e.AgentId == "one");
+    }
+
+    [Fact]
+    public async Task offers_are_published_even_if_the_post_commit_read_fails()
+    {
+        var store = Store("one", "two");
+        store.FailReads = true;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new ReceiveCall(store, _events, _clock).ExecuteAsync(Incoming()));
+        Assert.Equal(["one", "two"], _events.Events.Where(e => e.Type == EventTypes.OfferCreated).Select(e => e.AgentId!).Order());
+    }
+
+    [Fact]
+    public async Task no_agent_event_uses_the_committed_end_time()
+    {
+        var store = Store();
+        store.AfterCommit = () => _clock.Advance(TimeSpan.FromSeconds(1));
+        var result = (await new ReceiveCall(store, _events, _clock).ExecuteAsync(Incoming())).Value!;
+        var noAgent = Assert.Single(_events.Events, e => e.Type == EventTypes.CallNoAgent);
+        Assert.Equal(store.Calls[result.CallId].EndedAt, noAgent.At);
+        Assert.NotEqual(_clock.UtcNow, noAgent.At);
     }
 
     [Fact]
