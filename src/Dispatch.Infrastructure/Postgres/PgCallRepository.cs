@@ -221,13 +221,13 @@ public sealed class PgCallRepository(PostgresDb db, IClock clock, DispatchOption
         // never ask for the agent lock while holding the call lock: the assigned branch starts over in its own transaction
         if (assignedCallId is { } id)
             return await db.InTransactionAsync((conn, tx) => EndAssignedAsync(conn, tx, clock, id, null,
-                CallStatus.COMPLETED, "caller_hangup", AgentStatus.AVAILABLE, EventTypes.CallCompleted, null), ct);
+                CallStatus.COMPLETED, "caller_hangup", AgentStatus.AVAILABLE, EventTypes.CallCompleted, null, options.HeartbeatTtl), ct);
         return ringing;
     }
 
     public Task<Result<CallEndedResult>> CompleteAsync(CompleteCallCommand c, CancellationToken ct) =>
         db.InTransactionAsync((conn, tx) => EndAssignedAsync(conn, tx, clock, c.CallId, c.AgentId,
-            CallStatus.COMPLETED, "agent_complete", AgentStatus.AVAILABLE, EventTypes.CallCompleted, null), ct);
+            CallStatus.COMPLETED, "agent_complete", AgentStatus.AVAILABLE, EventTypes.CallCompleted, null, options.HeartbeatTtl), ct);
 
     public Task<Result<CallEndedResult>> CompleteByProviderAsync(ProviderCompletedCommand c, CancellationToken ct) =>
         db.InTransactionAsync(async (conn, tx) =>
@@ -235,7 +235,7 @@ public sealed class PgCallRepository(PostgresDb db, IClock clock, DispatchOption
             var callId = await FindByProviderAsync(conn, tx, c.Provider, c.ProviderCallId);
             if (callId is null) return Result<CallEndedResult>.Fail(ErrorCodes.NotFound, $"Unknown provider call {c.ProviderCallId}.");
             return await EndAssignedAsync(conn, tx, clock, callId.Value, null,
-                CallStatus.COMPLETED, "provider_completed", AgentStatus.AVAILABLE, EventTypes.CallCompleted, null);
+                CallStatus.COMPLETED, "provider_completed", AgentStatus.AVAILABLE, EventTypes.CallCompleted, null, options.HeartbeatTtl);
         }, ct);
 
     private static Task<Guid?> FindByProviderAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string provider, string providerCallId) =>

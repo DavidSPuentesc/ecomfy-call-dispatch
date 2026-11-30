@@ -23,7 +23,7 @@ Cuerpo común: `{ "error": { "code": "ALREADY_TAKEN", "message": "..." } }`.
 - `GET /api/campaigns` -> 200 `[ ... ]`
 - `POST /api/agents` `{ "id": "AGT-001", "name": "Agent 01", "campaigns": ["HEALTH_INSURANCE"], "products": ["MEDICARE"], "profile": { } }` -> 201 (`id` opcional; el servidor genera uno si falta)
 - `GET /api/agents` -> `[ { id, name, status, campaigns, products, currentCallId, lastSeenAt, offersReceived, callsAccepted } ]`
-- `PATCH /api/agents/{id}/status` `{ "status": "AVAILABLE" | "BUSY" | "OFFLINE" }` -> 200. `BUSY` aquí es manual (sin llamada).
+- `PATCH /api/agents/{id}/status` `{ "status": "AVAILABLE" | "BUSY" | "OFFLINE" }` -> 200 `{ agentId, status, currentCallId, expiredOfferCallIds, lateOffers }`. `BUSY` aquí es manual (sin llamada). `lateOffers` (`OfferNotice[]`) son las llamadas que siguen sonando y que se le acaban de ofrecer al pasar a `AVAILABLE`; también llegan por SSE como `offer.created`.
 - `POST /api/agents/{id}/heartbeat` -> 204
 
 ## Entrada de llamadas (webhook simulado)
@@ -47,7 +47,7 @@ Respuestas: `call.incoming` -> 201 `{ "callId": "<uuid>", "status": "RINGING" | 
 - `POST /api/calls/{callId}/accept` `{ "agentId": "AGT-001" }` -> 200 `{ "callId": "...", "agentId": "...", "status": "ASSIGNED", "assignedAt": "..." }` o 409 (ver errores).
 - `POST /api/calls/{callId}/reject` `{ "agentId": "AGT-001" }` -> 200
 - `POST /api/calls/{callId}/ack` `{ "agentId": "AGT-001" }` -> 204 (marca `offer.delivered`, t4)
-- `POST /api/calls/{callId}/complete` `{ "agentId": "AGT-001" }` -> 200
+- `POST /api/calls/{callId}/complete` `{ "agentId": "AGT-001" }` -> 200 `{ callId, status, changed, agentId, cancelledOfferAgentIds, endedAt, lateOffers }`. `lateOffers`: llamadas que siguen sonando y que se le ofrecen al agente liberado.
 - `GET /api/calls?status=&campaignId=&limit=100` -> `[ CallDto ]` ordenadas por entrada desc.
 - `GET /api/calls/{callId}` -> `CallDto` + `offers[]`
 - `GET /api/calls/{callId}/events` -> eventos con `type`, `agentId`, `at`, `payload`

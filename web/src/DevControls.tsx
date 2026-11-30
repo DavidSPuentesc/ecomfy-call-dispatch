@@ -36,9 +36,15 @@ const incoming = (product: string, providerCallId = `WEB-${uniq()}`) => api<{ ca
 })
 
 const accept = (callId: string, agentId: string) => api('POST', `/api/calls/${callId}/accept`, { agentId })
-// After the talk time the winner hangs up, so the agent goes back to AVAILABLE for the next round.
+// After the talk time the winner hangs up and goes back to AVAILABLE. The backend then offers it the calls that are
+// still ringing; the simulated agent takes the first one it wins, so a queue of ringing calls drains agent by agent.
 const completeLater = (callId: string, agentId: string, seconds: number) =>
-  setTimeout(() => void agentComplete(callId, agentId), seconds * 1000)
+  setTimeout(async () => {
+    const done = await agentComplete(callId, agentId)
+    for (const offer of done.data?.lateOffers ?? []) {
+      if ((await accept(offer.callId, agentId)).ok) return completeLater(offer.callId, agentId, seconds)
+    }
+  }, seconds * 1000)
 
 const getCall = (callId: string) => api<CallDto>('GET', `/api/calls/${callId}`)
 const agentStatus = async (agentId: string) =>

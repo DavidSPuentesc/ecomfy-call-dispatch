@@ -57,6 +57,28 @@ public sealed class LockOrderTests(PgFixture fixture)
     }
 
     [Fact]
+    public async Task late_offer_waits_on_a_call_being_ended_and_skips_it()
+    {
+        var w = fixture.NewWorld();
+        var campaign = await w.CampaignAsync();
+        var agents = await w.AvailableAgentsAsync(campaign, 2);
+        var x = await w.RingAsync(campaign);
+        World.Ok(await w.AcceptAsync(x.CallId, agents[0]));
+        var y = await w.RingAsync(campaign);
+
+        // the holder plays a hangup that already locked Y; freeing A must wait for it, then see Y is no longer ringing
+        await using var holder = await Holder.LockAsync(fixture,
+            "update calls set status = 'ABANDONED', end_reason = 'caller_hangup', ended_at = ringing_at where id = @y", new { y = y.CallId });
+        var complete = w.Calls.CompleteAsync(new(x.CallId, agents[0]), default);
+        await Concurrency.WaitForLockWaitersAsync(holder.Connection, 1);
+        await holder.ReleaseAsync();
+
+        Assert.Empty(World.Ok(await complete).LateOffers!);
+        Assert.Equal(0L, await w.ScalarAsync<long>("select count(*) from call_offers where call_id = @id and agent_id = @a",
+            new { id = y.CallId, a = agents[0] }));
+    }
+
+    [Fact]
     public async Task hangup_races_accept_exactly_one_outcome()
     {
         // order 1: hangup locks the call first -> ABANDONED, the accept gets CALL_EXPIRED

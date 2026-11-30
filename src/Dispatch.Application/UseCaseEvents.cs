@@ -16,6 +16,8 @@ internal static class UseCaseEvents
             data: new { agentId = change.AgentId, status = change.Status, currentCallId = change.CurrentCallId });
         foreach (var id in change.ExpiredOfferCallIds)
             Emit(publisher, clock, EventTypes.OfferExpired, id, change.AgentId, new { callId = id });
+        foreach (var offer in change.LateOffers ?? [])
+            Emit(publisher, clock, EventTypes.OfferCreated, offer.CallId, change.AgentId, offer);
     }
 
     internal static void End(IEventPublisher publisher, IClock clock, CallEndedResult ended)
@@ -31,6 +33,6 @@ internal static class UseCaseEvents
         foreach (var agent in ended.CancelledOfferAgentIds)
             Emit(publisher, clock, EventTypes.OfferCancelled, ended.CallId, agent, new { callId = ended.CallId }, ended.EndedAt);
         if (ended.AgentId is { } agentId)
-            Status(publisher, clock, new(agentId, ended.Status == CallStatus.FAILED ? AgentStatus.OFFLINE : AgentStatus.AVAILABLE, null, []));
+            Status(publisher, clock, new(agentId, ended.Status == CallStatus.FAILED ? AgentStatus.OFFLINE : AgentStatus.AVAILABLE, null, [], ended.LateOffers));
     }
 }

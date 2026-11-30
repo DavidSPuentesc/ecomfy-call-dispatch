@@ -27,23 +27,27 @@ public sealed record RejectOfferResult(Guid CallId, string AgentId, DateTimeOffs
 
 /// <param name="Changed">False when the call was already terminal (idempotent repeat, nothing touched).</param>
 /// <param name="AgentId">The agent freed by this transition, if any.</param>
+/// <param name="LateOffers">Calls still ringing that the freed agent was just offered (it joins their ring-all).</param>
 public sealed record CallEndedResult(
     Guid CallId,
     CallStatus Status,
     bool Changed,
     string? AgentId,
     IReadOnlyList<string> CancelledOfferAgentIds,
-    DateTimeOffset? EndedAt);
+    DateTimeOffset? EndedAt,
+    IReadOnlyList<OfferNotice>? LateOffers = null);
 
 public sealed record ExpiredCall(Guid CallId, IReadOnlyList<string> ExpiredOfferAgentIds, DateTimeOffset At);
 
 public sealed record ReapedCall(Guid CallId, string AgentId, DateTimeOffset At);
 
+/// <param name="LateOffers">Calls still ringing that the agent was offered on becoming AVAILABLE.</param>
 public sealed record AgentStatusChanged(
     string AgentId,
     AgentStatus Status,
     Guid? CurrentCallId,
-    IReadOnlyList<Guid> ExpiredOfferCallIds);
+    IReadOnlyList<Guid> ExpiredOfferCallIds,
+    IReadOnlyList<OfferNotice>? LateOffers = null);
 
 public sealed record ReapResult(IReadOnlyList<AgentStatusChanged> WentOffline, IReadOnlyList<ReapedCall> Reaped);
 

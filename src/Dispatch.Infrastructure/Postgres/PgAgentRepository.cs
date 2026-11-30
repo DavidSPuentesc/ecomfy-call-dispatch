@@ -109,11 +109,11 @@ public sealed class PgAgentRepository(PostgresDb db, IClock clock, DispatchOptio
                 """,
                 new { c.AgentId, status = c.Status.ToString(), now }, tx);
 
-            IReadOnlyList<Guid> expired = [];
-            if (c.Status != AgentStatus.AVAILABLE)
-                expired = (await ClosePendingOffersAsync(conn, tx, null, c.AgentId, OfferStatus.EXPIRED, EventTypes.OfferExpired, now))
-                    .Select(o => o.CallId).ToList();
-            return Result<AgentStatusChanged>.Ok(new(c.AgentId, c.Status, null, expired));
+            if (c.Status == AgentStatus.AVAILABLE)
+                return Result<AgentStatusChanged>.Ok(new(c.AgentId, c.Status, null, [],
+                    await OfferRingingCallsAsync(conn, tx, c.AgentId, now, options.HeartbeatTtl)));
+            var expired = await ClosePendingOffersAsync(conn, tx, null, c.AgentId, OfferStatus.EXPIRED, EventTypes.OfferExpired, now);
+            return Result<AgentStatusChanged>.Ok(new(c.AgentId, c.Status, null, expired.Select(o => o.CallId).ToList()));
         }, ct);
 
     public async Task<Result<Unit>> HeartbeatAsync(HeartbeatCommand c, CancellationToken ct)
@@ -171,7 +171,7 @@ public sealed class PgAgentRepository(PostgresDb db, IClock clock, DispatchOptio
             foreach (var callId in candidates)
             {
                 var result = await db.InTransactionAsync((c, tx) => EndAssignedAsync(c, tx, clock, callId, null,
-                    CallStatus.FAILED, "agent_lost", AgentStatus.OFFLINE, EventTypes.CallFailed, options.AssignedGrace), ct);
+                    CallStatus.FAILED, "agent_lost", AgentStatus.OFFLINE, EventTypes.CallFailed, options.AssignedGrace, options.HeartbeatTtl), ct);
                 if (result.Value is { Changed: true } ended) reaped.Add(new ReapedCall(callId, ended.AgentId!, ended.EndedAt!.Value));
             }
         }

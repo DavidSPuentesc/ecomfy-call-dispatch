@@ -1,5 +1,6 @@
 // Thin I/O layer: real backend via fetch + EventSource, or the in-browser mock with ?mock=1.
 import type { MockBackend } from '../mock/mockBackend.ts'
+import type { OfferNotice } from './types.ts'
 
 export const isMock = new URLSearchParams(location.search).get('mock') === '1'
 /** Keeps ?mock=1 on internal links. */
@@ -88,6 +89,6 @@ export const callerHangup = (providerCallId: string) => api('POST', '/api/webhoo
   type: 'call.hangup', providerCallId, occurredAt: new Date().toISOString(),
 })
 
-/** The assigned agent ends the call: call COMPLETED, agent back to AVAILABLE. */
+/** The assigned agent ends the call: call COMPLETED, agent back to AVAILABLE and offered the calls still ringing. */
 export const agentComplete = (callId: string, agentId: string) =>
-  api('POST', `/api/calls/${callId}/complete`, { agentId })
+  api<{ lateOffers?: OfferNotice[] | null }>('POST', `/api/calls/${callId}/complete`, { agentId })

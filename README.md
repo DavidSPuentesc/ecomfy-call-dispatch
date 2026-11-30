@@ -254,6 +254,7 @@ Falta para producción: verificación de firmas, secretos fuera del repositorio 
 - En el panel de agente, un snapshot atrasado puede mostrar al agente `AVAILABLE` un instante; el siguiente evento lo corrige. Las ofertas ya cerradas no reaparecen.
 - Sin autenticación: la identidad del agente viaja en la ruta o el cuerpo.
 - Un solo nodo de base de datos y hub SSE en memoria (una sola instancia de API).
+- **Oferta tardía perdida en una ventana corta:** si una llamada entra justo mientras un agente se libera (su recepción lo vio `BUSY` y confirma después), ese agente no la recibe; los agentes libres en ese momento sí.
 - Sin cola de espera para llamadas sin agentes (diseño en la sección 14.1); sin tiempo de descanso (wrap-up) tras una llamada.
 - Telefonía simulada: las latencias de red reales no están medidas.
 - No probados automáticamente: el `: ping` SSE de 15 s y los bucles `PeriodicTimer` en sí (sus cuerpos sí: `SweeperService.TickAsync`, `MetricsTicker.TickAsync`).
@@ -265,6 +266,7 @@ Falta para producción: verificación de firmas, secretos fuera del repositorio 
 | Agentes: crear, listar, estado, campañas, productos | Implementado | `POST/GET /api/agents`, `PATCH .../status`, heartbeat |
 | Llamadas: webhook, id único, estados, eventos con hora | Implementado | `call_events` con hora de `IClock` en cada cambio |
 | Ring-all, primer claim gana, resto cancelado | Implementado | Transacción de la sección 5 |
+| Agente que se libera se suma a llamadas que siguen sonando | Implementado | Ofertas tardías: `docs/01-architecture.md` sección 5, `LateOfferTests` |
 | Concurrencia: un ganador, perdedores `ALREADY_TAKEN` | Implementado | 200 iteraciones + órdenes forzados + índices únicos |
 | Idempotencia de webhooks | Implementado | `UNIQUE(provider, provider_call_id)` |
 | Timeout de timbre, cuelgue, completar, reaper, paso a OFFLINE | Implementado | Barrido cada 1 s |
@@ -294,7 +296,7 @@ Falta para producción: verificación de firmas, secretos fuera del repositorio 
 
 ### 14.1 Cola de espera con contestadora (propuesta, no implementada)
 
-Hoy, si no hay agente elegible, la llamada termina como `NO_AGENT_AVAILABLE`; si llegan más llamadas que agentes libres, las sobrantes suenan 30 s y terminan `UNANSWERED`. La propuesta: contestar al prospecto con un mensaje automático, decirle su posición en la fila, poner música en espera y ofrecer su llamada al primer agente que se libere.
+Hoy, si no hay agente elegible, la llamada termina como `NO_AGENT_AVAILABLE`; si llegan más llamadas que agentes libres, las sobrantes suenan hasta 30 s: un agente que se libera en ese lapso se suma a su timbre (ofertas tardías, ya implementado), y si nadie la toma termina `UNANSWERED`. La propuesta: contestar al prospecto con un mensaje automático, decirle su posición en la fila, poner música en espera y ofrecer su llamada al primer agente que se libere.
 
 - **Cuándo usarla:** solo si hay agentes elegibles conectados pero ocupados. Si no hay ninguno conectado (o es fuera de horario), ofrecer de inmediato devolución de llamada o buzón; decir "un agente lo atenderá" sería prometer algo falso.
 - **Límites:** espera máxima configurable (a calibrar con datos), tamaño máximo de la cola por grupo de agentes y una salida en cualquier momento ("marque 1 y lo llamamos").
