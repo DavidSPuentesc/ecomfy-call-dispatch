@@ -61,7 +61,7 @@ You may edit **only** the paths of your work package. Anything else: stop and ad
 | WP2 Persistence | `src/Dispatch.Infrastructure/Postgres/**`, `tests/Dispatch.Integration.Tests/Persistence/**` |
 | WP3 Application | `src/Dispatch.Application/**`, `tests/Dispatch.Application.Tests/**` |
 | WP4 API + realtime + telephony adapter | `src/Dispatch.Api/**`, `src/Dispatch.Infrastructure/Realtime/**`, `src/Dispatch.Infrastructure/Telephony/**`, `tests/Dispatch.Integration.Tests/Api/**` |
-| WP5 Simulator + load | `tools/Dispatch.Simulator/**` |
+| WP5 Simulator + load | `tools/Dispatch.Simulator/**`, `tests/Dispatch.Simulator.Tests/**` |
 | WP6 Dashboard | `web/**` |
 | WP7 Scenarios + concurrency tests | `tests/Dispatch.Integration.Tests/Scenarios/**`, `tests/Dispatch.Integration.Tests/Concurrency/**` |
 | WP8 Reto 1 document | `docs/reto1/**` |
