@@ -54,12 +54,14 @@ Transiciones válidas viven en `Dispatch.Domain` como funciones puras, y cada `U
 
 Una sola transacción `READ COMMITTED`. Orden de locks fijo: **agente -> llamada -> ofertas (por `id` ascendente)**. Ese orden vale para **todas** las transacciones del sistema (sección 5), no solo para el accept.
 
+**`FOR NO KEY UPDATE`, no `FOR UPDATE`, en agentes y llamadas.** Insertar en `call_events` o `call_offers` dispara la comprobación de llave foránea, que toma `KEY SHARE` sobre la fila del agente y de la llamada. `FOR UPDATE` choca con `KEY SHARE` (un reject y un accept del mismo agente, o el barrido y un reject, se bloquean en círculo: deadlock); `FOR NO KEY UPDATE` no choca con `KEY SHARE` pero sí con otro claim y con el `FOR SHARE` de `ReceiveCall`, que es la serialización que necesitamos. Lo prueban los tests `*_without_deadlock`, que exigen cero reintentos.
+
 ```sql
 -- 1) bloquear al agente y validar que puede tomar llamadas
 SELECT id FROM agents
  WHERE id = @agentId AND status = 'AVAILABLE' AND current_call_id IS NULL
    AND last_seen_at > @heartbeatCutoff
-   FOR UPDATE;                                            -- 0 filas => 409 AGENT_NOT_AVAILABLE
+   FOR NO KEY UPDATE;                                     -- 0 filas => 409 AGENT_NOT_AVAILABLE
 
 -- @now se lee de IClock AQUÍ, después de obtener el lock: si el accept esperó,
 -- la comprobación de vencimiento usa la hora real de decisión, no la de llegada.
@@ -108,7 +110,7 @@ Reglas comunes: **una transacción por operación** (llamada + agente + ofertas 
 - **Rechazo:** `UPDATE call_offers SET status='REJECTED' WHERE ... AND status='PENDING'`. Si todas las ofertas quedan rechazadas o vencidas, la llamada pasa a `UNANSWERED` al vencer el timbre (no antes; el timbre es único para todos).
 - **Hangup del prospecto:** primero el CAS `UPDATE calls SET status='ABANDONED' WHERE id=@callId AND status='RINGING'` y cancelación de ofertas. Si devuelve 0 filas porque la llamada ya está `ASSIGNED`, se hace `ROLLBACK` y se ejecuta la rama "llamada asignada" (abajo) en una transacción nueva; nunca se pide el lock del agente teniendo ya el de la llamada. La carrera hangup vs. accept la resuelve el lock de la fila de `calls`: quien llega primero decide.
 - **Expiración (barrido cada segundo):** `UPDATE calls SET status='UNANSWERED' WHERE status='RINGING' AND ring_expires_at <= @now RETURNING id`, luego bloqueo ordenado y ofertas a `EXPIRED`. Solo toca llamadas y ofertas, nunca agentes. Exactamente en `ring_expires_at` gana la expiración (`>` en el accept, `<=` aquí). Es atómico y sirve con varias instancias sin líder. En las pruebas el barrido se invoca a mano tras avanzar el `FakeClock`.
-- **Llamada asignada que termina (completar, cuelgue tras asignar, reaper):** 1) leer `assigned_agent_id` sin lock; 2) `SELECT ... FROM agents WHERE id=@agentId FOR UPDATE`; 3) CAS sobre la llamada con `WHERE id=@callId AND status='ASSIGNED' AND assigned_agent_id=@agentId`; 4) liberar al agente **solo si sigue siendo el dueño**: `UPDATE agents SET status=@next, current_call_id=NULL WHERE id=@agentId AND status='BUSY' AND current_call_id=@callId`. Si la llamada ya era terminal, responde idempotente (200, sin tocar al agente). Esto evita que un `complete` repetido de una llamada vieja libere al agente en mitad de otra.
+- **Llamada asignada que termina (completar, cuelgue tras asignar, reaper):** 1) leer `assigned_agent_id` sin lock; 2) `SELECT ... FROM agents WHERE id=@agentId FOR NO KEY UPDATE`; 3) CAS sobre la llamada con `WHERE id=@callId AND status='ASSIGNED' AND assigned_agent_id=@agentId`; 4) liberar al agente **solo si sigue siendo el dueño**: `UPDATE agents SET status=@next, current_call_id=NULL WHERE id=@agentId AND status='BUSY' AND current_call_id=@callId`. Si la llamada ya era terminal, responde idempotente (200, sin tocar al agente). Esto evita que un `complete` repetido de una llamada vieja libere al agente en mitad de otra.
   - Completar o cuelgue: llamada `COMPLETED` (`end_reason` = `agent_complete` / `caller_hangup` / `provider_completed`), agente `AVAILABLE`.
   - Reaper: llamada `FAILED`, agente `OFFLINE`, revalidando `last_seen_at` **después** del lock (si llegó un heartbeat entretanto, no hace nada).
 - **Heartbeat:** `UPDATE agents SET last_seen_at = GREATEST(COALESCE(last_seen_at, @now), @now) WHERE id=@agentId` (un heartbeat retrasado no retrocede el reloj). Solo actualiza presencia: no cambia `status`. Volver de `OFFLINE` a `AVAILABLE` exige `PATCH /api/agents/{id}/status` explícito (que también fija `last_seen_at = @now`, para que el agente sea elegible de inmediato), y un heartbeat nunca resucita una llamada `FAILED`.

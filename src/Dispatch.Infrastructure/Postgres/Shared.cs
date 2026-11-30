@@ -9,8 +9,7 @@ namespace Dispatch.Infrastructure.Postgres;
 /// <summary>SQL steps reused by several transactions. Every method runs inside the caller's transaction.</summary>
 internal static class Shared
 {
-    /// <summary>Not a state change: a rejected claim on a call someone else won (lostClaims metric).</summary>
-    public const string ClaimLost = "claim.lost";
+    public const string ClaimLost = EventTypes.ClaimLost;
 
     public static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
 

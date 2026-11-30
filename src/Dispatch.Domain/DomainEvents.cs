@@ -32,4 +32,7 @@ public static class EventTypes
     public const string OfferCancelled = "offer.cancelled";
     public const string OfferExpired = "offer.expired";
     public const string AgentStatusChanged = "agent.status_changed";
+
+    // not a state change: an accept that lost the race (lostClaims metric)
+    public const string ClaimLost = "claim.lost";
 }
