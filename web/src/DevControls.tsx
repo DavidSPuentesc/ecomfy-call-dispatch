@@ -55,11 +55,6 @@ export function DevControls() {
     say(r.ok ? `Created agent ${r.data.id} (AVAILABLE)` : `Create agent failed: ${r.code ?? r.status}`)
   }
 
-  async function onIncoming() {
-    const r = await incoming(PRODUCT)
-    say(r.ok ? `Call ${short(r.data.callId)} → ${r.data.status}` : `Incoming failed: ${r.code ?? r.status}`)
-  }
-
   async function onRace() {
     await ensureCampaign()
     // A product unique to this run, so only these 3 fresh agents are eligible.
@@ -85,15 +80,16 @@ export function DevControls() {
     setBusy(false)
   }
 
-  async function onBurst() {
+  // The single call and the burst share one path, so "accept automatically" applies to both.
+  async function onBurst(count: number) {
     setBusy(true)
-    const calls = await Promise.all(Array.from({ length: callCount }, () => incoming(PRODUCT)))
+    const calls = await Promise.all(Array.from({ length: count }, () => incoming(PRODUCT)))
     const ringing = calls.filter(c => c.ok && c.data.status === 'RINGING').map(c => c.data.callId)
     const byStatus = calls.reduce<Record<string, number>>((m, c) => {
       const k = c.ok ? c.data.status : `error ${c.code ?? c.status}`
       return { ...m, [k]: (m[k] ?? 0) + 1 }
     }, {})
-    say(`${callCount} simultaneous calls → ${Object.entries(byStatus).map(([k, n]) => `${n} ${k}`).join(', ')}`)
+    say(`${count} simultaneous call(s) → ${Object.entries(byStatus).map(([k, n]) => `${n} ${k}`).join(', ')}`)
     if (autoAccept && ringing.length > 0) {
       // Every kept-alive agent tries to accept every ringing call at once: calls × agents concurrent claims.
       const agents = [...alive]
@@ -127,7 +123,7 @@ export function DevControls() {
       <h2>Dev controls</h2>
       <div className="buttons">
         <button onClick={onCreateAgent} aria-label="Create an available agent">+ Agent</button>
-        <button onClick={onIncoming} aria-label="Simulate an incoming call">☎ Incoming call</button>
+        <button disabled={busy} onClick={() => onBurst(1)} aria-label="Simulate one incoming call">☎ Incoming call</button>
         <button onClick={onRace} aria-label="Run the race demo: three agents accept one call at once">⚡ Race demo</button>
         <button onClick={onReset} aria-label="Delete all data and start over">🗑 Reset</button>
       </div>
@@ -141,7 +137,7 @@ export function DevControls() {
         <label><input type="checkbox" checked={autoAccept} onChange={e => setAutoAccept(e.target.checked)} /> agents accept automatically</label>
         <label>Talk time (s) <input type="number" min={1} max={300} value={talkSeconds}
           onChange={e => setTalkSeconds(Math.max(1, Number(e.target.value)))} /></label>
-        <button disabled={busy} onClick={onBurst}>☎☎ Launch calls at once</button>
+        <button disabled={busy} onClick={() => onBurst(callCount)}>☎☎ Launch calls at once</button>
       </div>
       <pre aria-live="polite" className="log">{log.join('\n')}</pre>
     </section>
