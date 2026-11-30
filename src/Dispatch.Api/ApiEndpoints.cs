@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Dispatch.Application;
 using Dispatch.Domain;
 using Microsoft.AspNetCore.Mvc;
@@ -8,6 +9,10 @@ namespace Dispatch.Api;
 public sealed record AgentRequest(string AgentId);
 
 public sealed record AgentStatusRequest(AgentStatus Status);
+
+/// <summary>POST /api/agents body; defaults make id and profile optional for the strict binder.</summary>
+public sealed record RegisterAgentRequest(
+    string Name, IReadOnlyList<string> Campaigns, IReadOnlyList<string> Products, string? Id = null, JsonElement? Profile = null);
 
 /// <summary>REST routes of docs/02-contracts.md. Writes go through IUseCase; reads go straight to the repositories.</summary>
 public static class ApiEndpoints
@@ -25,9 +30,11 @@ public static class ApiEndpoints
         api.MapGet("/campaigns", async ([FromServices] IAgentRepository agents, CancellationToken ct) =>
             Results.Ok(await agents.ListCampaignsAsync(ct)));
 
-        api.MapPost("/agents", async (RegisterAgentCommand body,
+        api.MapPost("/agents", async (RegisterAgentRequest body,
                 [FromServices] IUseCase<RegisterAgentCommand, AgentDto> useCase, CancellationToken ct) =>
-            ApiResults.From(await useCase.ExecuteAsync(body, ct), a => Results.Created($"/api/agents/{a.Id}", a)));
+            ApiResults.From(
+                await useCase.ExecuteAsync(new RegisterAgentCommand(body.Id, body.Name, body.Campaigns, body.Products, body.Profile), ct),
+                a => Results.Created($"/api/agents/{a.Id}", a)));
 
         api.MapGet("/agents", async ([FromServices] IAgentRepository agents, CancellationToken ct) =>
             Results.Ok(await agents.ListAgentsAsync(ct)));
