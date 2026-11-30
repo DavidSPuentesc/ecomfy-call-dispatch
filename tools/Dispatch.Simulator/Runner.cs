@@ -43,7 +43,7 @@ internal sealed class Runner(Api api, Options options, int seed)
             }
             return callId;
         }
-        catch (HttpRequestException) { Interlocked.Increment(ref errors); return null; }
+        catch (HttpRequestException ex) { Interlocked.Increment(ref errors); Console.Error.WriteLine($"webhook: {ex.Message}"); return null; }
     }
     public async Task Run(bool simulate, CancellationToken ct)
     {
@@ -80,6 +80,7 @@ internal sealed class Runner(Api api, Options options, int seed)
             foreach (var size in simulate ? new[] { checked((int)Math.Ceiling(rate * duration)) } : ramp)
             {
                 var startErrors = errors + bots.Sum(b => b.Errors);
+                var startReconnects = bots.Sum(b => b.Reconnects);
                 var watch = Stopwatch.StartNew();
                 string[] ids;
                 if (simulate)
@@ -116,7 +117,7 @@ internal sealed class Runner(Api api, Options options, int seed)
                     claimP50Ms = Segments.Percentile(claim, .50), claimP95Ms = Segments.Percentile(claim, .95), claimP99Ms = Segments.Percentile(claim, .99),
                     elapsedSeconds = watch.Elapsed.TotalSeconds, throughputCallsPerSecond = ids.Length / watch.Elapsed.TotalSeconds,
                     offersPerCall = ids.Length == 0 ? 0 : (double)offers / ids.Length,
-                    errors = errors + bots.Sum(b => b.Errors) - startErrors, invariantViolations = violations,
+                    errors = errors + bots.Sum(b => b.Errors) - startErrors, sseReconnects = bots.Sum(b => b.Reconnects) - startReconnects, invariantViolations = violations,
                     sqlChecked = violations.HasValue, cpuCount = Environment.ProcessorCount,
                     os = RuntimeInformation.OSDescription, architecture = RuntimeInformation.OSArchitecture.ToString(),
                     availableMemoryBytes = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes,
@@ -127,8 +128,8 @@ internal sealed class Runner(Api api, Options options, int seed)
                 };
                 reports.Add(report);
                 Console.WriteLine($"Machine: {report.os} {report.architecture}, {report.cpuCount} CPUs, {report.availableMemoryBytes / (1024 * 1024)} MiB");
-                Console.WriteLine("calls | agents | assigned | e2e p50/p95/p99 ms (incl. think time) | dispatch p50/p95/p99 ms | claim p50/p95/p99 ms | calls/s (incl. polling) | offers/call | errors | SQL violations");
-                Console.WriteLine(FormattableString.Invariant($"{size} | {agentCount} | {latencies.Length} | {report.endToEndP50Ms:F2}/{report.endToEndP95Ms:F2}/{report.endToEndP99Ms:F2} | {report.dispatchP50Ms:F2}/{report.dispatchP95Ms:F2}/{report.dispatchP99Ms:F2} | {report.claimP50Ms:F2}/{report.claimP95Ms:F2}/{report.claimP99Ms:F2} | {report.throughputCallsPerSecond:F2} | {report.offersPerCall:F2} | {report.errors} | {violations?.ToString(CultureInfo.InvariantCulture) ?? "NOT CHECKED"}"));
+                Console.WriteLine("calls | agents | assigned | e2e p50/p95/p99 ms (incl. think time) | dispatch p50/p95/p99 ms | claim p50/p95/p99 ms | calls/s (incl. polling) | offers/call | errors | SSE reconnects | SQL violations");
+                Console.WriteLine(FormattableString.Invariant($"{size} | {agentCount} | {latencies.Length} | {report.endToEndP50Ms:F2}/{report.endToEndP95Ms:F2}/{report.endToEndP99Ms:F2} | {report.dispatchP50Ms:F2}/{report.dispatchP95Ms:F2}/{report.dispatchP99Ms:F2} | {report.claimP50Ms:F2}/{report.claimP95Ms:F2}/{report.claimP99Ms:F2} | {report.throughputCallsPerSecond:F2} | {report.offersPerCall:F2} | {report.errors} | {report.sseReconnects} | {violations?.ToString(CultureInfo.InvariantCulture) ?? "NOT CHECKED"}"));
                 Console.WriteLine(JsonSerializer.Serialize(report));
                 await Complete(ids, ct);
                 if (report.errors > 0 || violations > 0) throw new InvalidOperationException("Run has errors or invariant violations.");
@@ -140,8 +141,9 @@ internal sealed class Runner(Api api, Options options, int seed)
         {
             botsStop.Cancel();
             await Task.WhenAll(botTasks);
+            // best effort: an agent still on a call answers 409; that must not hide the run's own exception
             foreach (var id in agents)
-                Api.Require(await api.Send($"api/agents/{id}/status", new { status = "OFFLINE" }, ct, HttpMethod.Patch));
+                await api.Send($"api/agents/{id}/status", new { status = "OFFLINE" }, ct, HttpMethod.Patch);
         }
     }
     private async Task<string[]> Batch(int count, Random rng, double duplicateRate, CancellationToken ct)

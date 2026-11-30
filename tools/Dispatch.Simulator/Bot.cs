@@ -9,6 +9,7 @@ internal sealed class Bot(Api api, string id, string profile, int seed, double d
     private readonly List<Task> actions = [];
     public TaskCompletionSource Ready { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public int Errors;
+    public int Reconnects;
 
     public async Task Run(CancellationToken ct)
     {
@@ -30,8 +31,9 @@ internal sealed class Bot(Api api, string id, string profile, int seed, double d
                     }, Ready, connection.Token);
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
-                catch (HttpRequestException) { Interlocked.Increment(ref Errors); }
-                catch (IOException) { Interlocked.Increment(ref Errors); }
+                // the hub drops a subscriber whose buffer is full (by design); reconnect + snapshot recovers the offers
+                catch (IOException) { Interlocked.Increment(ref Reconnects); }
+                catch (HttpRequestException ex) { Interlocked.Increment(ref Errors); Console.Error.WriteLine($"{id} stream: {ex.Message}"); }
                 finally
                 {
                     connection.Cancel();
@@ -74,7 +76,9 @@ internal sealed class Bot(Api api, string id, string profile, int seed, double d
         try
         {
             if (decision.Action == "skip") return;
-            Api.Require(await api.Send($"api/calls/{callId}/ack", new { agentId = id }, ct));
+            var ack = await api.Send($"api/calls/{callId}/ack", new { agentId = id }, ct);
+            if ((int)ack.Status == 409) return; // the offer was already taken, cancelled or expired: a normal loss
+            Api.Require(ack);
             await Task.Delay(decision.DelayMs, ct);
             if (decision.Action == "disconnect") { connection.Cancel(); return; }
             var result = await api.Send($"api/calls/{callId}/{decision.Action}", new { agentId = id }, ct);
@@ -84,7 +88,7 @@ internal sealed class Bot(Api api, string id, string profile, int seed, double d
                 Api.Require(await api.Send($"api/calls/{callId}/complete", new { agentId = id }, ct));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
-        catch (HttpRequestException) { Interlocked.Increment(ref Errors); }
+        catch (HttpRequestException ex) { Interlocked.Increment(ref Errors); Console.Error.WriteLine($"{id} {decision.Action} {callId}: {ex.Message}"); }
     }
     private async Task Heartbeat(CancellationToken ct)
     {
@@ -93,7 +97,7 @@ internal sealed class Bot(Api api, string id, string profile, int seed, double d
         {
             // A failed heartbeat is counted, not thrown: it would escape the reconnect finally and abort the whole run.
             try { Api.Require(await api.Send($"api/agents/{id}/heartbeat", new { }, ct)); }
-            catch (HttpRequestException) { Interlocked.Increment(ref Errors); }
+            catch (HttpRequestException ex) { Interlocked.Increment(ref Errors); Console.Error.WriteLine($"{id} heartbeat: {ex.Message}"); }
         }
         while (await timer.WaitForNextTickAsync(ct));
     }

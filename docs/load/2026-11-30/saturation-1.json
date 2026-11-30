@@ -1,0 +1,36 @@
+[
+  {
+    "seed": 42,
+    "calls": 500,
+    "observed": 500,
+    "agents": 50,
+    "warmup": 50,
+    "assigned": 50,
+    "statuses": {
+      "ASSIGNED": 50,
+      "UNANSWERED": 450
+    },
+    "endToEndP50Ms": 12316.103,
+    "endToEndP95Ms": 13718.626,
+    "endToEndP99Ms": 13889.601,
+    "dispatchP50Ms": 259.845,
+    "dispatchP95Ms": 441.592,
+    "dispatchP99Ms": 482.936,
+    "claimP50Ms": 32.947,
+    "claimP95Ms": 436.468,
+    "claimP99Ms": 887.634,
+    "elapsedSeconds": 33.4476669,
+    "throughputCallsPerSecond": 14.948725765981601,
+    "offersPerCall": 50,
+    "errors": 0,
+    "sseReconnects": 70,
+    "invariantViolations": 0,
+    "sqlChecked": true,
+    "cpuCount": 8,
+    "os": "Microsoft Windows 10.0.26200",
+    "architecture": "X64",
+    "availableMemoryBytes": 17008988160,
+    "poolHint": "Server pool is configured at deployment; inspect transactionRetries and PostgreSQL waits. Client uses shared HttpClient.",
+    "latencySource": "endToEnd = API assignedAt - receivedAt, INCLUDES simulated bot think time. dispatch = call.received -\u003E offers.created, claim = winner accept.received -\u003E call.assigned (server call_events). Throughput uses a monotonic Stopwatch and includes client polling of GET /api/calls/{id}. Synthetic telephony."
+  }
+]

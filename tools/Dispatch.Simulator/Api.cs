@@ -4,9 +4,12 @@ using System.Text.Json;
 
 namespace Dispatch.Simulator;
 
-internal sealed class Api(Uri baseUri) : IDisposable
+internal sealed class Api(Uri baseUri, int streams) : IDisposable
 {
-    private readonly HttpClient http = new() { BaseAddress = baseUri, Timeout = TimeSpan.FromSeconds(120) };
+    // Unbounded, 500 simultaneous webhooks exhaust Windows ephemeral ports. Each SSE stream holds one connection,
+    // so requests get 100 connections (the server's DB pool size) on top of the streams.
+    private readonly HttpClient http = new(new SocketsHttpHandler { MaxConnectionsPerServer = streams + 100 })
+        { BaseAddress = baseUri, Timeout = TimeSpan.FromSeconds(120) };
     public async Task<JsonElement> Get(string path, CancellationToken ct)
     {
         using var response = await http.GetAsync(path, ct);

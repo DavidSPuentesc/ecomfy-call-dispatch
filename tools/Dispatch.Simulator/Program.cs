@@ -18,7 +18,7 @@ try
         Console.WriteLine("Commands: simulate, load, demo-race, check-invariants\nOptions: --base-url http://localhost:5000/ --agents 50 --calls 500 --seed 42 --warmup 50 --ramp 500,1000,2000,5000 --json out.json\nSimulation: --rate 5/s --duration 60 --profiles fast,slow,selective,unstable,manual\nChaos: --dup-webhook-rate 0.1 --disconnect-rate 0.1 --notify-jitter-ms 100\nDatabase (checker only): --connection-string <value> or ConnectionStrings__Postgres");
         return options.Command == "help" ? 0 : 2;
     }
-    using var api = new Api(new Uri(options.Text("base-url", "http://localhost:5000").TrimEnd('/') + "/"));
+    using var api = new Api(new Uri(options.Text("base-url", "http://localhost:5000").TrimEnd('/') + "/"), options.Number("agents", 50, 1));
     var runner = new Runner(api, options, seed);
     if (options.Command == "demo-race") await runner.Race(stop.Token);
     else await runner.Run(options.Command == "simulate", stop.Token);
