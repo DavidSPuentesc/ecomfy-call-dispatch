@@ -294,4 +294,9 @@ Falta para producción: verificación de firmas, secretos fuera del repositorio 
 
 ## 15. Uso de IA
 
-Claude Code orquestó, revisó e implementó la mayor parte; Codex generó los primeros borradores de dominio, aplicación y simulador.
+La dirección técnica, las decisiones de diseño y la aprobación de cada integración fueron humanas. La IA (Claude Code y Codex) se usó como herramienta de ingeniería para acelerar la ejecución:
+
+- **Debate de diseño:** skills de consejo y revisión para contrastar alternativas antes de fijar cada decisión en [`docs/decisions/`](docs/decisions/).
+- **Generación de código orquestada:** un orquestador reparte paquetes de trabajo a subagentes, cada uno en su propio worktree, sobre contratos congelados (`contracts-v1`) y con propiedad de archivos por paquete.
+- **Revisión cruzada:** subagentes de revisión de código y de auditoría de concurrencia revisan cada rama antes de integrarla.
+- **Verificación:** ningún cambio entra en `main` sin pasar la suite completa, incluida la prueba de carrera de 200 iteraciones; las cifras de carga salen de corridas reales.
