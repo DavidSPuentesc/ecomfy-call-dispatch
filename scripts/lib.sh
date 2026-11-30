@@ -41,6 +41,17 @@ wp_file() {
   echo "$f"
 }
 
+# Sandbox flags for `codex exec` in checkout $1, stored in the array CODEX_ARGS.
+# workspace-write protects .git, and a worktree's git data lives in the main repo's .git,
+# so that folder is added as writable; without it the worker cannot commit.
+codex_args() {
+  if [ -n "${CODEX_FLAGS:-}" ]; then
+    read -r -a CODEX_ARGS <<< "$CODEX_FLAGS"
+  else
+    CODEX_ARGS=(-s workspace-write --add-dir "$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)")
+  fi
+}
+
 # Quiet, non-interactive dotnet (no telemetry, no first-run prompt). It does NOT redirect
 # NuGet or SDK caches into the worktree; worktree.sh restores packages outside the sandbox.
 dotnet_env() {

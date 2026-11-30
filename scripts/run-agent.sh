@@ -3,7 +3,8 @@
 # Usage: scripts/run-agent.sh <claude|codex> WP<n> [--review] [--extra "follow-up instructions"]
 #
 # Environment overrides:
-#   CODEX_FLAGS   flags for `codex exec`. Default: --full-auto (workspace write, no network).
+#   CODEX_FLAGS   flags for `codex exec`. Default: -s workspace-write --add-dir <repo .git> (see codex_args
+#                 in lib.sh; codex-cli 0.166 removed --full-auto and protects .git, which blocks commits).
 #                 Verify with `codex exec --help`; CLI flags change between versions.
 #                 Run `scripts/doctor.sh --codex-smoke` first: on Windows the sandbox may block even reads.
 #                 Never loosen the sandbox as an automatic fix; fall back to a Claude worker instead.
@@ -73,7 +74,9 @@ if [ "$AGENT" = "claude" ]; then
   claude -p "$PROMPT" --permission-mode acceptEdits --allowedTools "${ALLOWED[@]}" ${CLAUDE_FLAGS:-} 2>&1 | tee "$LOG"
 else
   # shellcheck disable=SC2086
-  codex exec --cd "$WT" ${CODEX_FLAGS:---full-auto} "$PROMPT" 2>&1 | tee "$LOG"
+  # < /dev/null: codex exec waits on stdin when it is not a TTY (background runs would hang)
+  codex_args "$WT"
+  codex exec --cd "$WT" "${CODEX_ARGS[@]}" "$PROMPT" < /dev/null 2>&1 | tee "$LOG"
 fi
 
 if [ "$REVIEW" -eq 1 ]; then

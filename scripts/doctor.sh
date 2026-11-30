@@ -40,14 +40,14 @@ if [ "${1:-}" = "--codex-smoke" ] && command -v codex >/dev/null 2>&1; then
   SMOKE="$WT_ROOT/codex-smoke"
   rm -rf "$SMOKE"; mkdir -p "$SMOKE"
   ( cd "$SMOKE" && git init -q && echo "ping" > in.txt && git add in.txt && git -c user.name=smoke -c user.email=smoke@example.invalid commit -qm init )
-  echo "Codex smoke test in $SMOKE (flags: ${CODEX_FLAGS:---full-auto})"
-  # shellcheck disable=SC2086
-  codex exec --cd "$SMOKE" ${CODEX_FLAGS:---full-auto} \
+  codex_args "$SMOKE"
+  echo "Codex smoke test in $SMOKE (flags: ${CODEX_ARGS[*]})"
+  codex exec --cd "$SMOKE" "${CODEX_ARGS[@]}" \
     "Read in.txt. Create out.txt containing exactly its content. Run 'dotnet --version' and write the output to dotnet.txt. Then run: git add out.txt dotnet.txt && git -c user.name=smoke -c user.email=smoke@example.invalid commit -m smoke. Stop." \
-    > "$SMOKE.log" 2>&1 || true
+    < /dev/null > "$SMOKE.log" 2>&1 || true   # codex exec waits on stdin when it is not a TTY
   pass() { printf '  [ok]   %s\n' "$1"; }
   fail() { printf '  [FAIL] %s\n' "$1"; ok=1; }
-  [ "$(cat "$SMOKE/out.txt" 2>/dev/null)" = "ping" ] && pass "read + write file" || fail "read + write file"
+  [ "$(tr -d '\015' < "$SMOKE/out.txt" 2>/dev/null)" = "ping" ] && pass "read + write file" || fail "read + write file"
   [ -s "$SMOKE/dotnet.txt" ] && pass "run dotnet" || fail "run dotnet"
   [ "$(git -C "$SMOKE" log --oneline 2>/dev/null | wc -l)" -ge 2 ] && pass "git commit" || fail "git commit"
   echo "  log: $SMOKE.log"

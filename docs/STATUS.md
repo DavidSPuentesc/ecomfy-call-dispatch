@@ -4,7 +4,8 @@ Updated after every integration. One line per package.
 
 | WP | Status | Branch | Last commit | Blockers |
 |---|---|---|---|---|
-| WP0 Foundation | pending | main | - | needs `dotnet` locally |
+| Gate 0 Codex smoke | **passed** 2026-11-29 (codex-cli 0.166.0, Windows 11) | - | - | needs `-s workspace-write --add-dir <repo .git>` and stdin closed; `--full-auto` no longer exists |
+| WP0 Foundation | pending | main | - | none (dotnet 10.0.404 present) |
 | WP1 Domain | pending | wp/1-domain | - | WP0 |
 | WP2 Persistence | pending | wp/2-persistence | - | WP0 |
 | WP3 Application | pending | wp/3-application | - | WP0 |
