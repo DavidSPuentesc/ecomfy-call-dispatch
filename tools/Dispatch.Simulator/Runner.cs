@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace Dispatch.Simulator;
@@ -98,6 +99,11 @@ internal sealed class Runner(Api api, Options options, int seed)
                 var latencies = callsState.Where(c => c.TryGetProperty("assignedAt", out var a) && a.ValueKind == JsonValueKind.String)
                     .Select(c => (c.GetProperty("assignedAt").GetDateTimeOffset() - c.GetProperty("receivedAt").GetDateTimeOffset()).TotalMilliseconds).Order().ToArray();
                 var offers = callsState.Sum(c => c.GetProperty("offers").GetArrayLength());
+                var segments = new List<(double? ReceivedToOffersMs, double? AcceptToAssignedMs)>();
+                foreach (var call in callsState)
+                    segments.Add(Segments.From(await api.Get($"api/calls/{call.GetProperty("id").GetString()}/events", ct)));
+                var dispatch = segments.Where(s => s.ReceivedToOffersMs.HasValue).Select(s => s.ReceivedToOffersMs!.Value).Order().ToArray();
+                var claim = segments.Where(s => s.AcceptToAssignedMs.HasValue).Select(s => s.AcceptToAssignedMs!.Value).Order().ToArray();
                 long? violations = null;
                 var connectionString = options.Text("connection-string", Environment.GetEnvironmentVariable("ConnectionStrings__Postgres") ?? "");
                 if (connectionString.Length > 0) violations = await Invariants.Check(connectionString, ct);
@@ -105,18 +111,24 @@ internal sealed class Runner(Api api, Options options, int seed)
                 {
                     seed, calls = size, observed = callsState.Length, agents = agentCount, warmup,
                     assigned = latencies.Length, statuses = callsState.GroupBy(c => c.GetProperty("status").GetString()!).ToDictionary(g => g.Key, g => g.Count()),
-                    p50Ms = Percentile(latencies, .50), p95Ms = Percentile(latencies, .95), p99Ms = Percentile(latencies, .99),
+                    endToEndP50Ms = Segments.Percentile(latencies, .50), endToEndP95Ms = Segments.Percentile(latencies, .95), endToEndP99Ms = Segments.Percentile(latencies, .99),
+                    dispatchP50Ms = Segments.Percentile(dispatch, .50), dispatchP95Ms = Segments.Percentile(dispatch, .95), dispatchP99Ms = Segments.Percentile(dispatch, .99),
+                    claimP50Ms = Segments.Percentile(claim, .50), claimP95Ms = Segments.Percentile(claim, .95), claimP99Ms = Segments.Percentile(claim, .99),
                     elapsedSeconds = watch.Elapsed.TotalSeconds, throughputCallsPerSecond = ids.Length / watch.Elapsed.TotalSeconds,
                     offersPerCall = ids.Length == 0 ? 0 : (double)offers / ids.Length,
                     errors = errors + bots.Sum(b => b.Errors) - startErrors, invariantViolations = violations,
                     sqlChecked = violations.HasValue, cpuCount = Environment.ProcessorCount,
+                    os = RuntimeInformation.OSDescription, architecture = RuntimeInformation.OSArchitecture.ToString(),
                     availableMemoryBytes = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes,
                     poolHint = "Server pool is configured at deployment; inspect transactionRetries and PostgreSQL waits. Client uses shared HttpClient.",
-                    latencySource = "API assignedAt - receivedAt; throughput uses monotonic Stopwatch. Synthetic telephony."
+                    latencySource = "endToEnd = API assignedAt - receivedAt, INCLUDES simulated bot think time. " +
+                        "dispatch = call.received -> offers.created, claim = winner accept.received -> call.assigned (server call_events). " +
+                        "Throughput uses a monotonic Stopwatch and includes client polling of GET /api/calls/{id}. Synthetic telephony."
                 };
                 reports.Add(report);
-                Console.WriteLine($"calls | agents | assigned | p50 ms | p95 ms | p99 ms | calls/s | offers/call | errors | SQL violations");
-                Console.WriteLine(FormattableString.Invariant($"{size} | {agentCount} | {latencies.Length} | {report.p50Ms:F2} | {report.p95Ms:F2} | {report.p99Ms:F2} | {report.throughputCallsPerSecond:F2} | {report.offersPerCall:F2} | {report.errors} | {violations?.ToString(CultureInfo.InvariantCulture) ?? "NOT CHECKED"}"));
+                Console.WriteLine($"Machine: {report.os} {report.architecture}, {report.cpuCount} CPUs, {report.availableMemoryBytes / (1024 * 1024)} MiB");
+                Console.WriteLine("calls | agents | assigned | e2e p50/p95/p99 ms (incl. think time) | dispatch p50/p95/p99 ms | claim p50/p95/p99 ms | calls/s (incl. polling) | offers/call | errors | SQL violations");
+                Console.WriteLine(FormattableString.Invariant($"{size} | {agentCount} | {latencies.Length} | {report.endToEndP50Ms:F2}/{report.endToEndP95Ms:F2}/{report.endToEndP99Ms:F2} | {report.dispatchP50Ms:F2}/{report.dispatchP95Ms:F2}/{report.dispatchP99Ms:F2} | {report.claimP50Ms:F2}/{report.claimP95Ms:F2}/{report.claimP99Ms:F2} | {report.throughputCallsPerSecond:F2} | {report.offersPerCall:F2} | {report.errors} | {violations?.ToString(CultureInfo.InvariantCulture) ?? "NOT CHECKED"}"));
                 Console.WriteLine(JsonSerializer.Serialize(report));
                 await Complete(ids, ct);
                 if (report.errors > 0 || violations > 0) throw new InvalidOperationException("Run has errors or invariant violations.");
@@ -166,7 +178,6 @@ internal sealed class Runner(Api api, Options options, int seed)
                 Api.Require(await api.Send($"api/calls/{id}/complete", new { agentId = call.GetProperty("assignedAgentId").GetString() }, ct));
         }
     }
-    private static double? Percentile(double[] sorted, double percentile) => sorted.Length == 0 ? null : sorted[(int)Math.Ceiling(sorted.Length * percentile) - 1];
 
     public async Task Race(CancellationToken ct)
     {

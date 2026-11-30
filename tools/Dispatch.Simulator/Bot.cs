@@ -58,11 +58,15 @@ internal sealed class Bot(Api api, string id, string profile, int seed, double d
     {
         var callId = offer.GetProperty("callId").GetString()!;
         if (!seen.TryAdd(callId, 0)) return;
-        // Stable hash: decisions do not depend on concurrent SSE delivery order or process hash randomization.
-        var hash = unchecked((uint)seed);
-        foreach (var ch in id + callId) hash = unchecked((hash ^ ch) * 16777619);
-        var decision = new Decisions(unchecked((int)hash)).Next(profile, disconnectRate, jitter);
+        var decision = new Decisions(DecisionSeed(seed, id, callId)).Next(profile, disconnectRate, jitter);
         actions.Add(Act(callId, decision, connection));
+    }
+    // Stable FNV-style hash: decisions do not depend on concurrent SSE delivery order or process hash randomization.
+    internal static int DecisionSeed(int seed, string agentId, string callId)
+    {
+        var hash = unchecked((uint)seed);
+        foreach (var ch in agentId + callId) hash = unchecked((hash ^ ch) * 16777619);
+        return unchecked((int)hash);
     }
     private async Task Act(string callId, Decision decision, CancellationTokenSource connection)
     {
@@ -85,7 +89,12 @@ internal sealed class Bot(Api api, string id, string profile, int seed, double d
     private async Task Heartbeat(CancellationToken ct)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
-        do { Api.Require(await api.Send($"api/agents/{id}/heartbeat", new { }, ct)); }
+        do
+        {
+            // A failed heartbeat is counted, not thrown: it would escape the reconnect finally and abort the whole run.
+            try { Api.Require(await api.Send($"api/agents/{id}/heartbeat", new { }, ct)); }
+            catch (HttpRequestException) { Interlocked.Increment(ref Errors); }
+        }
         while (await timer.WaitForNextTickAsync(ct));
     }
 }
