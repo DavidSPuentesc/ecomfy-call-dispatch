@@ -1,80 +1,61 @@
-﻿Status: BLOCKED_ENV
+﻿Status: VERIFIED
 
-## Trabajo realizado
+`bash scripts/verify.sh` (completo) y `--unit` pasan en este worktree: build sin warnings, 12/12 pruebas del simulador. **Ojo**: en esta rama Domain/Application no tienen pruebas todavía y la API (WP4) no está integrada, así que `load`, `simulate`, `demo-race` y `check-invariants` **no se han ejecutado de punta a punta** contra un servidor real. No hay números de carga.
 
-Se implementaron `simulate`, `load`, `demo-race` y `check-invariants`, además de `self-test` para verificar decisiones sin dependencias adicionales. Solo se modificaron rutas de WP5 y este informe.
+## Ronda de correcciones (review `WP5-review-claude.md`, commit revisado 05229ea)
 
-- Bots registrados con identificadores nuevos por ejecución y una campaña sintética aislada: heartbeat cada 5 s, SSE con comentarios y mensajes multilínea, recuperación por snapshot REST y reconexión. Perfiles `fast`, `slow`, `selective`, `unstable`, `manual`; configuración mediante `--profiles` (lista circular).
-- Decisiones con RNG sembrado; la semilla se imprime. El hash estable de agente/llamada evita depender del orden de ejecución de tareas. Los tiempos de espera del simulador usan `Task.Delay`; las pruebas no usan esperas temporales.
-- Caos: duplicación de webhooks con comprobación de identidad/idempotencia, desconexión y demora adicional antes de responder a la oferta. `--notify-jitter-ms` simula retraso en el cliente; no altera el servidor.
-- Carga: envío concurrente de llamadas, warmup descartado, rampa de tamaños de lote, espera de estados definidos, p50/p95/p99 por marcas `assignedAt - receivedAt` del servidor, throughput con `Stopwatch`, ofertas por llamada, errores, estados finales, CPU lógico, memoria disponible para .NET y observación sobre pool del servidor. Salida tabular y JSON; percentiles sin asignaciones son `null`.
-- En carga los ganadores conservan la llamada hasta finalizar cada lote: con 50 agentes no se reutilizan plazas durante la medición. Después se completan las llamadas asignadas. En `simulate` se completan inmediatamente para permitir tráfico continuo.
-- `demo-race` espera snapshot SSE y una oferta por agente antes de liberar una barrera `TaskCompletionSource`; exige un HTTP 200 y el resto HTTP 409 `ALREADY_TAKEN`, e imprime eventos del servidor.
-- Checker SQL de solo lectura en snapshot repetible: ganadores múltiples, agentes con varias llamadas, oferta aceptada incoherente, referencias agente/llamada en ambos sentidos, ofertas pendientes fuera de timbre, eventos no monótonos y reapertura posterior a eventos terminales. Cero infracciones devuelve 0; infracciones o errores devuelven 1.
+Bloqueantes:
+1. **Pruebas en `dotnet test`.** Eliminados `tools/Dispatch.Simulator/SimulatorTests.cs` y el comando `self-test`. Nuevo `tests/Dispatch.Simulator.Tests/SimulatorTests.cs` con xUnit y `Assert` plano: `simulator_same_seed_same_decisions`, semilla distinta cambia decisiones, límites de retardo por perfil, jitter, `manual` siempre `skip`, `disconnect-rate=1`, hash estable `Bot.DecisionSeed` (valor fijado, distinto por agente y por semilla), segmentos de latencia y percentil nearest-rank.
+2. **Latencia del servidor separada del think time.** Nuevo `Segments.cs`: lee `GET /api/calls/{id}/events` y calcula por llamada
+   - `dispatch` = `call.received` -> `offers.created`
+   - `claim` = `accept.received` **del ganador** (agente de `call.assigned`) -> `call.assigned`; los `accept.received` de perdedores se ignoran.
 
-## Archivos modificados
+   El reporte imprime p50/p95/p99 de `dispatch`, `claim` y `endToEnd` (`assignedAt - receivedAt`), este último etiquetado "INCLUDES simulated bot think time". JSON: `endToEndP50Ms…`, `dispatchP50Ms…`, `claimP50Ms…`. Los eventos se leen después de detener el cronómetro, así que no afectan al throughput.
 
-Todos bajo `tools/Dispatch.Simulator/`: `Program.cs`, `Options.cs`, `Decisions.cs`, `Api.cs`, `Bot.cs`, `Runner.cs`, `Invariants.cs`, `SimulatorTests.cs`. También `docs/reports/WP5-report.md`. Sin cambios en proyectos, paquetes, contratos ni scripts compartidos.
+No bloqueantes:
+- Un heartbeat fallido ahora suma a `Errors` en lugar de lanzar (antes escapaba del `finally` de reconexión y abortaba toda la ejecución).
+- El reporte incluye `os` (`RuntimeInformation.OSDescription`) y `architecture`, y una línea `Machine:` en consola.
+- La etiqueta de throughput dice que incluye el polling de `GET /api/calls/{id}`.
+- Este informe se actualizó.
+
+## Archivos tocados en esta ronda
+
+`tools/Dispatch.Simulator/{Segments.cs (nuevo), Runner.cs, Bot.cs, Program.cs}`, borrado `tools/Dispatch.Simulator/SimulatorTests.cs`, nuevo `tests/Dispatch.Simulator.Tests/SimulatorTests.cs`, este informe. Nada fuera de WP5.
 
 ## How to run
 
-Desde la raíz, con API y PostgreSQL previamente disponibles:
-
 ```bash
-# Prueba local de decisiones, sin servidor ni base de datos.
-dotnet run --project tools/Dispatch.Simulator -- self-test
-
-# Demo con barrera y eventos.
+bash scripts/verify.sh --unit                       # pruebas del simulador, sin Docker
 dotnet run --project tools/Dispatch.Simulator -- demo-race --agents 3 --base-url http://localhost:5000
-
-# Tráfico continuo con mezcla de perfiles.
 dotnet run --project tools/Dispatch.Simulator -- simulate --agents 20 --rate 5/s --duration 60 --seed 42 --profiles fast,slow,selective,unstable,manual
-
-# Base y saturación; ejecutar cada variante tres veces y comparar JSON.
-# ConnectionStrings__Postgres permite incluir SQL en el informe de carga.
-export ConnectionStrings__Postgres='Host=localhost;Port=5432;Database=dispatch;Username=dispatch;Password=dispatch'
+export ConnectionStrings__Postgres='Host=localhost;Port=5432;Database=dispatch;Username=dispatch;Password=<local>'
 dotnet run -c Release --project tools/Dispatch.Simulator -- load --calls 500 --agents 500 --seed 42 --warmup 50 --json base.json
-dotnet run -c Release --project tools/Dispatch.Simulator -- load --calls 500 --agents 50 --seed 42 --warmup 50 --json saturation.json
-
-# La rampa sustituye --calls: cada número representa un lote concurrente completo.
+dotnet run -c Release --project tools/Dispatch.Simulator -- load --calls 500 --agents 50  --seed 42 --warmup 50 --json saturation.json
 dotnet run -c Release --project tools/Dispatch.Simulator -- load --agents 50 --seed 42 --ramp 500,1000,2000,5000 --json ramp.json
-
-# Caos opcional.
 dotnet run --project tools/Dispatch.Simulator -- load --calls 500 --agents 50 --seed 42 --dup-webhook-rate 0.1 --disconnect-rate 0.05 --notify-jitter-ms 200
-
 dotnet run --project tools/Dispatch.Simulator -- check-invariants
-bash scripts/verify.sh --unit
 ```
+En PowerShell usar `$env:ConnectionStrings__Postgres`. Para el README citar `dispatch`/`claim` como coste del servidor; `endToEnd` incluye el retardo simulado del bot (100-500 ms en `fast`).
 
-Usar las credenciales reales del entorno local en la variable, sin guardarlas en Git. En PowerShell, configurar `$env:ConnectionStrings__Postgres` en vez de `export`. Puede indicarse `--base-url` en cualquier comando HTTP. `--settle-timeout 90` limita la espera por llamadas que sigan sonando; aumentarlo si el servidor tiene un timbre mayor.
+## Comprobaciones no ejecutadas
 
-## Comprobaciones y evidencia
-
-- Prueba escrita antes de `Decisions.cs`: build inicialmente falló con CS0246 por el tipo aún inexistente. Esto verifica ausencia de implementación, pero no constituye un ciclo rojo de aserción en xUnit.
-- `dotnet run --project tools/Dispatch.Simulator --no-restore -- self-test`: código 0; `simulator_same_seed_same_decisions: PASS (50 runs)`. Incluye los cinco perfiles, 100 decisiones por perfil y repetición, igualdad de resultados, límites del perfil rápido y omisión del manual. Compiló el simulador completo con warnings como errores.
-- `bash scripts/verify.sh --unit`: código 1 durante build, 38 errores. Primer error exacto: `error MSB3191: No se puede crear el directorio "bin\Debug\net10.0\". Access to the path 'C:\Cursos-proyectos\ecomfy-propuesta\ecomfy-wt\WP5\tests\Dispatch.Application.Tests\bin\Debug\net10.0\' is denied.` También MSB4018 (`System.UnauthorizedAccessException`) y MSB3101/MSB3491 en artefactos de compilación. No se reintentó ni se redirigieron artefactos para eludir la restricción.
-- No llegaron a ejecutarse las suites Domain/Application del script. No se ejecutaron integración/Testcontainers, corrupción controlada de datos ni tráfico real de 500 llamadas. El `Program.cs` de la API en este punto inicial solo mapea `/health`; los endpoints dependen de WP4. No se inventan números de carga ni se declara aceptación E2E cumplida.
+- E2E de `load`/`simulate`/`demo-race`: la API (WP4) no está mergeada en esta rama.
+- `check-invariants` contra PostgreSQL real, y su salida 1 tras corromper datos a mano.
+- Las tres corridas de 500 llamadas (base y saturación) para el README.
 
 ## Supuestos y límites conocidos
 
-- La API debe implementar exactamente contratos v1, en particular snapshot con `pendingOffers` y detalle de llamada con `offers`.
-- Se crean campaña y agentes por ejecución; no se eliminan porque no existe contrato de borrado. Los bots se ponen OFFLINE al finalizar normalmente; una interrupción o fallo durante setup/cleanup puede dejar recursos que expiran por TTL. Usar una base de demostración dedicada.
-- Mismas entradas y semilla dan mismas decisiones; identificadores UUID, tiempos de red, orden del servidor y ganador real no se prometen repetibles entre ejecuciones de carga. Las identidades nuevas forman parte de la entrada de decisión.
-- Sin conexión SQL el reporte declara `sqlChecked=false` y `invariantViolations=null`; nunca afirma cero duplicados sin comprobarlos. La consulta SQL examina toda la base, no solo esta ejecución.
-- Throughput comprende envío, espera y lectura de detalles hasta estado definido; no es throughput aislado del webhook. Los percentiles incluyen solo llamadas asignadas. La memoria reportada es el límite disponible para .NET, no un inventario físico de RAM. La configuración real del pool pertenece al despliegue.
-- `simulate` acepta inmediatamente la finalización después de ganar; su duración gobierna el envío, y luego espera asentamiento. `manual` no responde automáticamente.
-- Falta validación automatizada HTTP/SSE y de SQL con PostgreSQL real. Las pruebas incluidas no están descubiertas por `dotnet test`: ver petición siguiente.
+- `GET /api/calls/{id}/events` devuelve un **array JSON** de `{ type, agentId, at, payload }` (el contrato dice "eventos con…" sin fijar el envoltorio). Si WP4 lo envuelve en un objeto, `Segments.From` falla con excepción, no da números falsos.
+- Se asume que WP4 registra `agentId` en `accept.received` y `call.assigned`; sin él, `claim` sale `null` (no inventado).
+- El valor fijado en `decision_seed_is_stable_across_processes` (1993760628) se tomó de la propia implementación; protege contra regresiones, no se verificó con un cálculo independiente.
+- Lo demás de la ronda anterior sigue vigente: campaña y agentes nuevos por ejecución (no hay contrato de borrado); sin cadena SQL el reporte dice `sqlChecked=false`; la consulta SQL revisa toda la base; memoria = límite disponible para .NET.
 
 ## Requests
 
-1. Añadir un proyecto xUnit de simulador bajo esta carpeta (o autorizar su integración en un proyecto existente), referencias/paquetes ya aprobados en bootstrap y registro en solución/`scripts/verify.sh --unit`. Los `.csproj`, la solución y el script son exclusivos del orquestador; WP5 no puede incorporar por sí solo la prueba obligatoria `simulator_same_seed_same_decisions` a `dotnet test`. Por ahora existe el ejecutable `self-test`, sin añadir dependencias.
-2. Ejecutar verificación completa e integración con WP4/WP2, demo-race, checker antes/después de corrupción controlada y las dos variantes de 500 llamadas tres veces; trasladar JSON con números reales al README (WP9). El bloqueo de permisos impidió la verificación global en este entorno.
-3. Conflicto documental: arquitectura §6 afirma que cada evento SSE lleva `status`, pero contratos v1 define varios payloads sin ese campo (por ejemplo `offer.created`, `call.assigned`). Se dio precedencia al contrato: el simulador no exige el campo adicional y confirma estados por REST/resultado del accept. Aclarar la arquitectura o versionar el contrato mediante el orquestador.
+1. Fijar en `docs/02-contracts.md` que `GET /api/calls/{id}/events` devuelve un array y que `accept.received`/`call.assigned` llevan `agentId` (WP4 y WP5 dependen de ello).
+2. Tras integrar WP4: correr `demo-race`, `check-invariants` (antes y después de corromper datos) y las variantes de 500 llamadas tres veces; pasar los JSON a WP9 para el README.
+3. (Pendiente de la ronda anterior) arquitectura §6 dice que cada evento SSE lleva `status`, el contrato v1 no; el simulador sigue el contrato.
 
 ## AI usage notes
 
-Codex generó el cliente HTTP/SSE, bots, decisiones, carga, demo, SQL, comprobaciones y este informe leyendo los contratos y esquema existentes. Se mantuvieron DTO locales en JSON para no crear referencias a capas del backend. Se corrigió el diseño de decisiones para usar hash estable por identidad en vez de compartir RNG entre tareas concurrentes, y se separó completar inmediatamente en simulación de conservar BUSY en saturación. La primera prueba detectó ausencia de `Decisions`; la implementación posterior compiló y pasó su autocomprobación. La prueba no sustituyó xUnit ni una validación real de concurrencia: esas limitaciones quedan declaradas para revisión del orquestador.
-
-## Bloqueo de commit
-
-Se intentó preparar los ocho archivos del simulador y crear dos commits pequeños, pero Git rechazó la escritura del índice. Error exacto: `fatal: Unable to create 'C:/Cursos-proyectos/ecomfy-propuesta/ecomfy-call-dispatch/.git/worktrees/WP5/index.lock': Permission denied`. Los intentos de commit incluidos en la misma invocación fallaron por el mismo motivo; no se reintentó después ni se alteraron permisos. No hay commits nuevos; los cambios quedan locales y sin staging en `wp/5-simulator`. El orquestador deberá revisarlos, ejecutar las verificaciones pendientes y crear los commits desde un entorno autorizado.
+Codex generó el simulador (05229ea) sin poder compilar. En esta ronda Claude (worker WP5) aplicó la review: movió la prueba a xUnit, extrajo `Bot.DecisionSeed` para poder probar el hash, añadió `Segments` (lectura de `call_events` vía API) y separó latencia de servidor y think time, capturó errores de heartbeat y añadió OS/arquitectura. Corrección durante la ronda: el valor fijado del hash era un marcador; la primera ejecución falló y se sustituyó por el valor real.
