@@ -56,7 +56,7 @@ dotnet add tools/Dispatch.Simulator    package Npgsql >/dev/null
 dotnet add tests/Dispatch.Integration.Tests package Npgsql >/dev/null
 dotnet add tests/Dispatch.Integration.Tests package Dapper >/dev/null
 dotnet add tests/Dispatch.Integration.Tests package Testcontainers.PostgreSql >/dev/null
-dotnet add tests/Dispatch.Integration.Tests package Microsoft.AspNetCore.Mvc.Testing --version "10.*" >/dev/null  # 11.x targets net11 only
+dotnet add tests/Dispatch.Integration.Tests package Microsoft.AspNetCore.Mvc.Testing --version "10.0.15" >/dev/null  # 11.x targets net11 only
 
 # Embed db/migrations/*.sql into Infrastructure (picked up automatically as a project-level targets file)
 cat > src/Dispatch.Infrastructure/Directory.Build.targets <<'EOF'
