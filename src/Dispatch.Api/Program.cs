@@ -20,7 +20,23 @@ builder.Services
     .AddPostgresInfrastructure(builder.Configuration)
     .AddRealtime(builder.Configuration)
     .AddTelephony(builder.Configuration);
-// Use cases (IUseCase<TCommand, TResult>) are registered by WP3; see docs/reports/WP4-report.md, Requests.
+// Use cases: stateless, scoped per request. Endpoints resolve them by IUseCase<TCommand, TResult>.
+var useCases = builder.Services;
+useCases.AddScoped<IUseCase<CreateCampaignCommand, CampaignDto>, CreateCampaign>();
+useCases.AddScoped<IUseCase<RegisterAgentCommand, AgentDto>, RegisterAgent>();
+useCases.AddScoped<IUseCase<SetAgentStatusCommand, AgentStatusChanged>, SetAgentStatus>();
+useCases.AddScoped<IUseCase<HeartbeatCommand, Unit>, RecordHeartbeat>();
+useCases.AddScoped<IUseCase<ReceiveCallCommand, ReceiveCallResult>, ReceiveCall>();
+useCases.AddScoped<IUseCase<AcceptOfferCommand, AcceptOfferResult>, AcceptOffer>();
+useCases.AddScoped<IUseCase<RejectOfferCommand, RejectOfferResult>, RejectOffer>();
+useCases.AddScoped<IUseCase<AckOfferCommand, Unit>, AckOffer>();
+useCases.AddScoped<IUseCase<HangupCommand, CallEndedResult>, HangupCall>();
+useCases.AddScoped<IUseCase<CompleteCallCommand, CallEndedResult>, CompleteCall>();
+useCases.AddScoped<IUseCase<ProviderCompletedCommand, CallEndedResult>, CompleteCall>();
+// The sweeps are only run by SweeperHostedService, through SweeperService (concrete types, no HTTP route).
+useCases.AddScoped<ExpireRinging>();
+useCases.AddScoped<ReapStaleAgents>();
+useCases.AddScoped<SweeperService>();
 builder.Services.AddHostedService<SweeperHostedService>();
 
 builder.Services.ConfigureHttpJsonOptions(o =>
