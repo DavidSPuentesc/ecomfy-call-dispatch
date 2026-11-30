@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { agentComplete, api, callerHangup } from './api.ts'
-import { judgeHangupRace, short, summarizeAccepts, type AcceptOutcome, type HangupRaceVerdict } from './logic.ts'
+import { contenders, judgeHangupRace, short, summarizeAccepts, type AcceptOutcome, type HangupRaceVerdict } from './logic.ts'
 import type { AgentSnapshotDto, CallDto } from './types.ts'
 import { conflictText, tr, useLang } from './i18n.ts'
 import { Icon, SectionHead } from './ui.tsx'
 
 const CAMPAIGN = 'HEALTH_INSURANCE'
 const PRODUCT = 'MEDICARE'
+const RACERS = 4 // browsers keep ~6 connections per host: 4 racers + heartbeats still fit
 let counter = 0
 const uniq = () => `${Date.now().toString(36)}-${++counter}`
 
@@ -121,14 +122,17 @@ export function DevControls() {
     }, {})
     say(tr('log.burst', { n: count, summary: Object.entries(byStatus).map(([k, n]) => `${n} ${k}`).join(', ') }))
     if (autoAccept && ringing.length > 0) {
-      // Every kept-alive agent tries to accept every ringing call at once: calls × agents concurrent claims.
-      const agents = [...alive]
-      const outcomes: AcceptOutcome[] = await Promise.all(ringing.flatMap(callId =>
-        shuffled(agents).map(async agentId => {
+      // Each call is raced by RACERS agents at the same instant, call after call. Firing every agent at every call
+      // (200 × 100 = 20,000 requests) overflowed the browser (NETWORK_ERROR) and starved the heartbeats.
+      const agents = shuffled([...alive])
+      const outcomes: AcceptOutcome[] = []
+      for (const [i, callId] of ringing.entries()) {
+        outcomes.push(...await Promise.all(contenders(agents, i, RACERS).map(async agentId => {
           const r = await accept(callId, agentId)
           if (r.ok) completeLater(callId, agentId, talkSeconds)
           return { callId, ok: r.ok, code: r.code }
         })))
+      }
       const s = summarizeAccepts(outcomes)
       const lost = Object.entries(s.lost).map(([code, n]) => `${n} ${code}`).join(', ') || tr('log.none')
       say(tr('log.accepts', {

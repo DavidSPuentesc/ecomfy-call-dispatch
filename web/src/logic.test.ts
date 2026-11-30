@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   applyAgentEvent, applyDashboardEvent, conflictMessage, emptyDashboard,
-  formatMs, formatPercent, isStale, judgeHangupRace, secondsLeft, summarizeAccepts,
+  contenders, formatMs, formatPercent, isStale, judgeHangupRace, secondsLeft, summarizeAccepts,
 } from './logic.ts'
 import { conflictText, setLang, tr } from './i18n.ts'
 import type { AgentDto, CallDto } from './types.ts'
@@ -128,4 +128,13 @@ test('judgeHangupRace accepts only the two legal outcomes', () => {
   assert.equal(judgeHangupRace('COMPLETED', 'caller_hangup', 1, false), 'violation') // agent left BUSY
   assert.equal(judgeHangupRace('ASSIGNED', null, 1, false), 'violation') // hang-up lost
   assert.equal(judgeHangupRace('ABANDONED', 'caller_hangup', 1, true), 'violation') // accepted an abandoned call
+})
+
+test('contenders spreads agents across calls and caps each race', () => {
+  const agents = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
+  assert.deepEqual(contenders(agents, 0, 4), ['a', 'b', 'c', 'd'])
+  assert.deepEqual(contenders(agents, 1, 4), ['e', 'f', 'g', 'h'])
+  assert.deepEqual(contenders(agents, 2, 4), ['a', 'b', 'c', 'd']) // more calls than agents/4: agents reused
+  assert.deepEqual(contenders(['a', 'b'], 3, 4), ['a', 'b'])
+  assert.deepEqual(contenders([], 0, 4), [])
 })

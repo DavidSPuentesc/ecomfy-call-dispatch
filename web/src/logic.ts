@@ -131,6 +131,15 @@ export function conflictMessage(code: string): string {
 export interface AcceptOutcome { callId: string; ok: boolean; code: string | null }
 export interface RaceSummary { calls: number; oneWinner: number; manyWinners: number; noWinner: number; lost: Record<string, number> }
 
+/**
+ * Who races each call in a bulk test: `perCall` agents per call, taken in turn from the (shuffled) list so different
+ * calls get different agents first. Firing every agent at every call (calls × agents requests) overflows the browser.
+ */
+export function contenders<T>(agents: T[], callIndex: number, perCall: number): T[] {
+  const n = Math.min(perCall, agents.length)
+  return Array.from({ length: n }, (_, i) => agents[(callIndex * n + i) % agents.length])
+}
+
 /** Groups the accepts of a bulk test by call: every call must end with at most one winner. */
 export function summarizeAccepts(outcomes: AcceptOutcome[]): RaceSummary {
   const winners = new Map<string, number>()
