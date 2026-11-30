@@ -17,7 +17,7 @@ public sealed class MetricsTicker(SseHub hub, IServiceScopeFactory scopes, ICloc
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
             try { await TickAsync(stoppingToken); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { log.LogWarning(ex, "metrics.tick failed; next tick retries."); }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested) { log.LogWarning(ex, "metrics.tick failed; next tick retries."); }
         }
     }
 

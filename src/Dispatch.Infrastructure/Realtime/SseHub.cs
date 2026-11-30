@@ -92,6 +92,8 @@ public sealed class SseHub(int subscriberCapacity = SseHub.DefaultCapacity) : IE
             domainEvent.CallId,
             domainEvent.AgentId);
 
+        // Two concurrent Publish calls can write their frames in either order, so ids are unique but not always
+        // increasing on the wire. Harmless: we do not support Last-Event-ID replay and each event overwrites state.
         foreach (var subscriber in _subscribers.Keys)
         {
             var wanted = subscriber.AgentId is null

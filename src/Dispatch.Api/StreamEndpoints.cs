@@ -91,7 +91,7 @@ public static class StreamEndpoints
         if (marks.Count == 0) return;
 
         try { await services.GetRequiredService<ICallRepository>().AppendEventsAsync(marks, ct); }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             // A lost measurement must not kill the agent's stream.
             services.GetRequiredService<ILoggerFactory>().CreateLogger("Dispatch.Streams").LogWarning(ex, "Could not record delivery marks");

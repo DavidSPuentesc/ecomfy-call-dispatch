@@ -2,7 +2,7 @@ using Dispatch.Application;
 
 namespace Dispatch.Api;
 
-/// <summary>Runs the ring-expiry sweep and the stale-agent reaper every Dispatch:SweepIntervalMs.</summary>
+/// <summary>Runs SweeperService (ring expiry, then the stale-agent reaper) every Dispatch:SweepIntervalMs.</summary>
 /// <remarks>Each sweep is an atomic, leaderless UPDATE in the repository, so a late or doubled tick is harmless.</remarks>
 public sealed class SweeperHostedService(IServiceScopeFactory scopes, DispatchOptions options, ILogger<SweeperHostedService> log) : BackgroundService
 {
@@ -14,14 +14,10 @@ public sealed class SweeperHostedService(IServiceScopeFactory scopes, DispatchOp
             try
             {
                 using var scope = scopes.CreateScope();
-                var services = scope.ServiceProvider;
-                var expired = await services.GetRequiredService<IUseCase<ExpireRingingCommand, IReadOnlyList<ExpiredCall>>>()
-                    .ExecuteAsync(new ExpireRingingCommand(), stoppingToken);
-                var reaped = await services.GetRequiredService<IUseCase<ReapStaleAgentsCommand, ReapResult>>()
-                    .ExecuteAsync(new ReapStaleAgentsCommand(), stoppingToken);
-                if ((expired.Error ?? reaped.Error) is { } error) log.LogWarning("Sweep returned {Code}: {Message}", error.Code, error.Message);
+                await scope.ServiceProvider.GetRequiredService<SweeperService>().TickAsync(stoppingToken);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            // Only host shutdown ends the loop; any other failure (including a timeout inside a sweep) waits for the next tick.
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
                 log.LogError(ex, "Sweep failed; retrying on the next tick.");
             }
