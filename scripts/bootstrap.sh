@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 command -v dotnet >/dev/null || { echo "dotnet SDK not found. Run scripts/doctor.sh" >&2; exit 1; }
-if ls Dispatch.sln Dispatch.slnx >/dev/null 2>&1; then
+if [ -e Dispatch.sln ] || [ -e Dispatch.slnx ]; then
   echo "Already bootstrapped (solution exists). Nothing to do."; exit 0
 fi
 
@@ -56,7 +56,7 @@ dotnet add tools/Dispatch.Simulator    package Npgsql >/dev/null
 dotnet add tests/Dispatch.Integration.Tests package Npgsql >/dev/null
 dotnet add tests/Dispatch.Integration.Tests package Dapper >/dev/null
 dotnet add tests/Dispatch.Integration.Tests package Testcontainers.PostgreSql >/dev/null
-dotnet add tests/Dispatch.Integration.Tests package Microsoft.AspNetCore.Mvc.Testing >/dev/null
+dotnet add tests/Dispatch.Integration.Tests package Microsoft.AspNetCore.Mvc.Testing --version "10.*" >/dev/null  # 11.x targets net11 only
 
 # Embed db/migrations/*.sql into Infrastructure (picked up automatically as a project-level targets file)
 cat > src/Dispatch.Infrastructure/Directory.Build.targets <<'EOF'

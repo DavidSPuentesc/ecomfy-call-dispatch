@@ -21,7 +21,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-if ! ls ./*.sln ./*.slnx >/dev/null 2>&1; then
+if ! compgen -G "./*.sln" >/dev/null && ! compgen -G "./*.slnx" >/dev/null; then
   # Packages without code (e.g. WP8 docs) have nothing to build yet.
   echo "No solution yet (before WP0). Nothing to verify."; exit 0
 fi

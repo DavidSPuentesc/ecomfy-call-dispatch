@@ -20,7 +20,7 @@ case "$cmd" in
     fi
     # Restore dependencies here (outside the agent sandbox) so sandboxed workers can build offline.
     dotnet_env
-    if ls "$WT"/*.sln "$WT"/*.slnx >/dev/null 2>&1; then
+    if compgen -G "$WT/*.sln" >/dev/null || compgen -G "$WT/*.slnx" >/dev/null; then
       (cd "$WT" && dotnet restore >/dev/null) || echo "WARN: dotnet restore failed in $WT"
     fi
     if [ "$WP" = "WP6" ] && [ -f "$WT/web/package.json" ]; then
