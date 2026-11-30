@@ -13,7 +13,7 @@ Updated after every integration. One line per package.
 | WP5 Simulator | **integrated** (codex + claude fix round, approved r2) | wp/5-simulator | merged | load numbers: run in WP9 |
 | WP6 Dashboard | **integrated** 2026-11-30 (claude, approved r2) | wp/6-web | merged | note: stale snapshot can briefly show agent AVAILABLE |
 | WP7 Scenarios | running (claude) | wp/7-scenarios | - | WP4; add complete_races_reaper and offline_sweep_races_accept (from WP2 audit) |
-| WP8 Reto 1 | **integrated** (approved) | wp/8-reto1 | merged | before delivery: paste literal Reto 1 questions into docs/00-brief.md |
+| WP8 Reto 1 | **integrated** (approved); literal questions added, P7 product section 6.3 added by orchestrator | wp/8-reto1 | merged | owner to review 6.3; sections 10 and 12 consistency |
 | WP9 Docs | pending | wp/9-docs | - | WP1-WP7 |
 | WP10 Hardening | pending | wp/10-hardening | - | all |
 

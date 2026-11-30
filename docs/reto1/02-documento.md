@@ -6,18 +6,20 @@ Fecha de verificación de fuentes: 29-nov-2026. Precios y regulación cambian; t
 
 ## Trazabilidad con el enunciado
 
-El texto literal de las 8 preguntas del enunciado no está en el repositorio (`docs/00-brief.md` solo resume). Las preguntas se reconstruyeron a partir del esqueleto acordado; se confirman contra el PDF original antes de entregar (ver informe WP8, `## Requests`).
+Preguntas literales del enunciado (ver `docs/00-brief.md`) y dónde se responden:
 
-| Pregunta del enunciado (reconstruida) | Sección |
+| Pregunta del enunciado | Sección |
 |---|---|
-| P1. ¿Por qué los prospectos no contestan las llamadas de los agentes? | 2, 3 |
-| P2. ¿Qué factores controla Ecomfy, cuáles el agente y cuáles terceros? | 4 |
-| P3. ¿Qué hipótesis de causa priorizarías y cómo las validarías? | 3, 11 |
-| P4. ¿Qué alternativas existen (branded calling, reputación, STIR/SHAKEN, marcación, callback, SMS, horarios, IA)? | 5 |
-| P5. ¿Qué solución propones y cómo se integra técnicamente? | 6 |
-| P6. ¿Qué proveedores usarías y cuánto cuesta? | 7 |
-| P7. ¿Qué restricciones regulatorias aplican (TCPA, DNC, consentimiento, horarios)? | 8 |
-| P8. ¿Cómo medirías el impacto? | 9, 12 |
+| P1. ¿Cuáles consideras que son las principales causas del problema de contactabilidad? | 2, 3 |
+| P2. ¿Cómo diagnosticarías por qué las llamadas no están llegando o no están siendo contestadas? | 2 (dato por capa), 6.1 (componente 1), 9 |
+| P3. ¿Qué solución tecnológica desarrollarías desde Ecomfy para abordar este problema? | 6 |
+| P4. ¿Cómo podríamos ayudar a los agentes a mejorar sus tasas de contacto? | 4, 5, 6.1 (componentes 2 y 5) |
+| P5. ¿Qué servicios, APIs o proveedores externos integrarías? | 7 |
+| P6. ¿Cómo implementarías un sistema de seguimiento y medición de resultados? | 9, 10 |
+| P7. ¿Cómo convertirías esta solución en un producto que podamos comercializar o incluir dentro de nuestra plataforma? | 6.3 |
+| P8. ¿Qué datos le pedirías a Ecomfy para validar tus hipótesis, y qué supuestos estás tomando mientras no los tienes? | 1 (supuestos), 11 |
+| Qué controla Ecomfy, el agente y terceros | 4 |
+| TCPA, consentimiento y Do Not Call | 8 |
 | Pregunta final (30 %) | 12 |
 
 | Entregable del enunciado | Sección |
@@ -37,7 +39,7 @@ El texto literal de las 8 preguntas del enunciado no está en el repositorio (`d
 
 ## 1. Resumen y supuestos
 
-Ecomfy entrega leads de seguros a agentes en EE. UU.; los agentes llaman desde sus propios números y con su propio dialer. La contactabilidad baja se explica por varias capas en serie: número inválido, llamada bloqueada o etiquetada como spam, prospecto que no contesta un número desconocido, y llamada contestada pero sin conversación útil. Ecomfy no controla los números ni la reputación de los agentes; sí controla cuándo y cómo entrega el lead, la calidad del teléfono, el consentimiento y el diagnóstico.
+Ecomfy comercializa leads de seguros a agentes en EE. UU. (dato del enunciado); los agentes llaman desde sus propios números y con su propio dialer. La contactabilidad baja se explica por varias capas en serie: número inválido, llamada bloqueada o etiquetada como spam, prospecto que no contesta un número desconocido, y llamada contestada pero sin conversación útil. Ecomfy no controla los números ni la reputación de los agentes; sí controla cuándo y cómo entrega el lead, la calidad del teléfono, el consentimiento y el diagnóstico.
 
 Propuesta en una línea: **instrumentar el embudo primero, luego atacar lo que Ecomfy controla (velocidad al primer intento, validación del teléfono, horario), luego ayudar al agente con su reputación, y probar branded calling solo como piloto con grupo de control.**
 
@@ -163,6 +165,21 @@ Agente ── llama con su dialer ──► operador ──► prospecto
 Decisiones: PostgreSQL como fuente de verdad (igual que el Reto 2); los proveedores externos quedan detrás de adaptadores para poder cambiarlos; cada evento guarda su marca de tiempo de origen y la de recepción, para medir latencia sin confiar en un solo reloj.
 
 > **Qué preguntaría un evaluador:** "¿Cómo obtienes los eventos si el dialer es del agente?" — Webhook si el dialer lo soporta; si no, exportación periódica o integración con el CRM. Si un agente no comparte datos, queda fuera del piloto, no se inventa su tasa.
+
+### 6.3 Cómo se convierte en producto (propuesta)
+
+La idea: Ecomfy no vende "llamadas", vende leads. El producto es que esos leads sean más contactables y que el agente lo pueda ver con datos.
+
+| Capa del producto | Qué recibe el agente | Cómo se cobra (hipótesis a validar con Ecomfy) |
+|---|---|---|
+| Incluido en todo lead | Teléfono validado (tipo de línea, reasignado), hora local y ventana permitida, entrega en tiempo real, evidencia de consentimiento | Sin cargo extra: sube la calidad del lead y protege a Ecomfy en reclamos |
+| Panel de contactabilidad | Su tasa de contacto por capa, franja y estado, comparada con el promedio anónimo de agentes similares | Incluido para quien comparte eventos de su dialer; es el incentivo para obtener los datos |
+| Complemento "reputación" | Monitoreo de sus números, alertas de etiqueta spam, guía de registro | Suscripción mensual por número, con margen sobre el costo del proveedor (sección 7) |
+| Complemento "llamada con marca" y SMS previo | Branded calling y aviso por SMS, contratados por Ecomfy si el modelo lo permite | Por uso (por llamada / por mensaje), solo después de un piloto con efecto medido |
+
+Por qué en ese orden: lo incluido es barato y lo controla Ecomfy; el panel crea el canal de datos sin el cual nada se puede medir; los complementos de pago solo se venden con evidencia del piloto, no con cifras del proveedor. Dentro de la plataforma, todo cuelga del mismo flujo del Reto 2 (ingesta → validación → cumplimiento → distribución) y de adaptadores por proveedor, de modo que cambiar de Hiya a Telnyx no cambia el producto.
+
+Riesgo comercial: si los agentes no comparten eventos del dialer, el panel y la medición quedan cojos. Mitigación: integraciones con los dialers/CRM más usados por los agentes de Ecomfy (dato a pedir, sección 11) y el panel como condición para acceder a los complementos.
 
 ## 7. Proveedores, servicios y costo aproximado
 

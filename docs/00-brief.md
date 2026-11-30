@@ -9,6 +9,27 @@ Fuente: "Prueba técnica Fullstack Developer — Ecomfy" (take-home, 7-9 h de de
 3. Repositorio con historial de commits legible, instrucciones de ejecución, `.env.example`, diagrama de arquitectura, pruebas con un solo comando, documentación técnica (stack, decisiones, limitaciones, mejoras a producción) y declaración de qué es implementado vs. propuesto.
 4. Declaración del uso de IA (qué herramienta y para qué) en `docs/ai-usage.md`.
 
+## Reto 1: texto literal del enunciado
+
+Contexto: Ecomfy comercializa leads a agentes de seguros en EE. UU.; los agentes los contactan por teléfono con dialers y tienen baja contactabilidad (no contestan, números marcados como spam, números no reconocidos, tiempo perdido en leads que no responden).
+
+> **Qué controla Ecomfy y qué no.** Una parte del problema ocurre fuera de nuestra plataforma: en el dialer y los números del agente, en las operadoras y en el teléfono del prospecto. En tu propuesta separa con claridad qué puede resolver Ecomfy directamente, qué depende del agente y qué depende de terceros.
+
+Preguntas que debes resolver:
+
+1. ¿Cuáles consideras que son las principales causas del problema de contactabilidad?
+2. ¿Cómo diagnosticarías por qué las llamadas no están llegando o no están siendo contestadas?
+3. ¿Qué solución tecnológica desarrollarías desde Ecomfy para abordar este problema?
+4. ¿Cómo podríamos ayudar a los agentes a mejorar sus tasas de contacto?
+5. ¿Qué servicios, APIs o proveedores externos integrarías?
+6. ¿Cómo implementarías un sistema de seguimiento y medición de resultados?
+7. ¿Cómo convertirías esta solución en un producto que podamos comercializar o incluir dentro de nuestra plataforma?
+8. ¿Qué datos le pedirías a Ecomfy para validar tus hipótesis, y qué supuestos estás tomando mientras no los tienes?
+
+Debe considerar TCPA, requisitos de consentimiento y listas Do Not Call. Entregable: diagnóstico, hipótesis, investigación de alternativas, propuesta, arquitectura o componentes, proveedores, costo aproximado por proveedor (orden de magnitud), viabilidad y complejidad, métricas (cómo se calcula cada una y de dónde sale el dato), plan de implementación y priorización. "No buscamos una presentación comercial."
+
+Pregunta final (al final del documento, máximo una página): "Si mañana te damos la responsabilidad de mejorar la contactabilidad de nuestra plataforma en un 30%, ¿qué desarrollarías primero, cómo lo implementarías, qué medirías y por qué?" Dejar claro contra qué número de partida se mide el 30%.
+
 ## Requisitos del Reto 2 (resumen)
 
 - **A. Agentes:** crear, listar, estado (disponible/ocupado/desconectado), campañas, productos o verticales.
