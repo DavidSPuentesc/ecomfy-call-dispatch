@@ -66,7 +66,7 @@ test('dashboard: agent.status_changed patches the agent, snapshot replaces state
 })
 
 test('agent: offer.created adds once, call.taken removes it with feedback', () => {
-  let s = applyAgentEvent({ agent: agent(), offers: [], notice: null }, 'offer.created', offer)
+  let s = applyAgentEvent({ agent: agent(), offers: [], notice: null, closed: [] }, 'offer.created', offer)
   s = applyAgentEvent(s, 'offer.created', offer)
   assert.equal(s.offers.length, 1)
   s = applyAgentEvent(s, 'call.taken', { callId: 'c1', winnerAgentId: 'AGT-002' })
@@ -75,7 +75,7 @@ test('agent: offer.created adds once, call.taken removes it with feedback', () =
 })
 
 test('agent: winning call.assigned makes the agent busy', () => {
-  let s = applyAgentEvent({ agent: agent(), offers: [offer], notice: null }, 'call.assigned',
+  let s = applyAgentEvent({ agent: agent(), offers: [offer], notice: null, closed: [] }, 'call.assigned',
     { callId: 'c1', agentId: 'AGT-001', assignedAt: '2026-11-28T22:00:01Z' })
   assert.equal(s.agent?.status, 'BUSY')
   assert.equal(s.agent?.currentCallId, 'c1')
@@ -83,6 +83,17 @@ test('agent: winning call.assigned makes the agent busy', () => {
   s = applyAgentEvent(s, 'call.completed', { callId: 'c1', at: '2026-11-28T22:05:00Z' })
   assert.equal(s.agent?.status, 'AVAILABLE')
   assert.equal(s.agent?.currentCallId, null)
+})
+
+test('agent: a closed call never comes back from a stale snapshot or a late offer.created', () => {
+  let s = applyAgentEvent({ agent: agent(), offers: [offer], notice: null, closed: [] }, 'call.taken',
+    { callId: 'c1', winnerAgentId: 'AGT-002' })
+  s = applyAgentEvent(s, 'snapshot', { agent: agent(), pendingOffers: [offer] })
+  assert.equal(s.offers.length, 0)
+  s = applyAgentEvent(s, 'offer.created', offer)
+  assert.equal(s.offers.length, 0)
+  s = applyAgentEvent(s, 'offer.created', { ...offer, callId: 'c2' })
+  assert.equal(s.offers.length, 1)
 })
 
 test('conflictMessage maps contract codes', () => {

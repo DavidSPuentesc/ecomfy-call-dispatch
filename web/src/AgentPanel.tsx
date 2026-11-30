@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useState } from 'react'
 import { api, link, subscribe } from './api.ts'
-import { agentStatusIcon, applyAgentEvent, conflictMessage, secondsLeft, short, type AgentState } from './logic.ts'
+import { agentStatusIcon, applyAgentEvent, conflictMessage, emptyAgent, secondsLeft, short, type AgentState } from './logic.ts'
 import type { AgentSnapshotDto, AgentStatus, OfferNotice } from './types.ts'
 
 const HEARTBEAT_EVERY_MS = 5000 // well under the 15 s TTL
@@ -9,7 +9,7 @@ export function AgentPanel({ agentId }: { agentId: string }) {
   const [state, dispatch] = useReducer(
     (s: AgentState, a: { type: string; data: unknown }) =>
       a.type === 'notice' ? { ...s, notice: a.data as string } : applyAgentEvent(s, a.type, a.data),
-    { agent: null, offers: [], notice: null },
+    emptyAgent,
   )
   const setNotice = (text: string) => dispatch({ type: 'notice', data: text })
   const notice = state.notice

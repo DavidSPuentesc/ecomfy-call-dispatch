@@ -74,16 +74,29 @@ export interface AgentState {
   agent: AgentDto | null
   offers: OfferNotice[]
   notice: string | null
+  /** Call ids whose offer ended here; a late snapshot or offer.created must not bring them back. */
+  closed: string[]
 }
 
+export const emptyAgent: AgentState = { agent: null, offers: [], notice: null, closed: [] }
+const MAX_CLOSED = 200
+
 export function applyAgentEvent(s: AgentState, type: string, d: any): AgentState {
+  const next = reduceAgent(s, type, d)
+  // Every event except snapshot/offer.created that removes an offer closes it for good.
+  if (type === 'snapshot' || type === 'offer.created' || d?.callId == null || next === s || s.closed.includes(d.callId)) return next
+  return { ...next, closed: [d.callId, ...s.closed].slice(0, MAX_CLOSED) }
+}
+
+function reduceAgent(s: AgentState, type: string, d: any): AgentState {
   const without = s.offers.filter(o => o.callId !== d.callId)
   const mine = s.agent?.currentCallId != null && s.agent.currentCallId === d.callId
+  const open = (o: OfferNotice) => !s.closed.includes(o.callId)
   switch (type) {
     case 'snapshot':
-      return { ...s, agent: d.agent, offers: d.pendingOffers ?? [] }
+      return { ...s, agent: d.agent, offers: (d.pendingOffers ?? []).filter(open) }
     case 'offer.created':
-      return { ...s, offers: [...without, d] }
+      return open(d) ? { ...s, offers: [...without, d] } : s
     case 'call.assigned':
       return s.agent && d.agentId === s.agent.id
         ? { ...s, offers: without, agent: { ...s.agent, status: 'BUSY', currentCallId: d.callId } }
