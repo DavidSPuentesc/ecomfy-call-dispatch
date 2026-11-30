@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   applyAgentEvent, applyDashboardEvent, conflictMessage, emptyDashboard,
-  formatMs, formatPercent, isStale, secondsLeft, summarizeAccepts,
+  formatMs, formatPercent, isStale, judgeHangupRace, secondsLeft, summarizeAccepts,
 } from './logic.ts'
 import { conflictText, setLang, tr } from './i18n.ts'
 import type { AgentDto, CallDto } from './types.ts'
@@ -119,4 +119,13 @@ test('tr fills placeholders and follows the selected language', () => {
   assert.equal(conflictText('ALREADY_TAKEN'), 'Ya tomada: otro agente ganó esta llamada.')
   setLang('en')
   assert.equal(conflictText('ALREADY_TAKEN'), conflictMessage('ALREADY_TAKEN'))
+})
+
+test('judgeHangupRace accepts only the two legal outcomes', () => {
+  assert.equal(judgeHangupRace('ABANDONED', 'caller_hangup', 0, true), 'hangup')
+  assert.equal(judgeHangupRace('COMPLETED', 'caller_hangup', 1, true), 'accept')
+  assert.equal(judgeHangupRace('COMPLETED', 'caller_hangup', 2, true), 'violation') // double winner
+  assert.equal(judgeHangupRace('COMPLETED', 'caller_hangup', 1, false), 'violation') // agent left BUSY
+  assert.equal(judgeHangupRace('ASSIGNED', null, 1, false), 'violation') // hang-up lost
+  assert.equal(judgeHangupRace('ABANDONED', 'caller_hangup', 1, true), 'violation') // accepted an abandoned call
 })

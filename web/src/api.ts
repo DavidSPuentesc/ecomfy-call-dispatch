@@ -82,3 +82,12 @@ export function subscribe(
   open()
   return () => { stopped = true; clearTimeout(retry); es?.close() }
 }
+
+/** The simulated provider tells us the caller hung up (call.hangup webhook, docs/02-contracts.md). */
+export const callerHangup = (providerCallId: string) => api('POST', '/api/webhooks/telephony/simulated', {
+  type: 'call.hangup', providerCallId, occurredAt: new Date().toISOString(),
+})
+
+/** The assigned agent ends the call: call COMPLETED, agent back to AVAILABLE. */
+export const agentComplete = (callId: string, agentId: string) =>
+  api('POST', `/api/calls/${callId}/complete`, { agentId })

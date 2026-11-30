@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import { api, link, subscribe } from './api.ts'
+import { agentComplete, api, callerHangup, link, subscribe } from './api.ts'
 import { applyDashboardEvent, emptyDashboard, formatMs, formatPercent, formatTime, isStale, short } from './logic.ts'
 import type { AgentDto, CallDto, MetricsDto } from './types.ts'
 import { DevControls } from './DevControls.tsx'
@@ -99,7 +99,7 @@ export function Dashboard() {
             <thead>
               <tr><th>{tr('col.call')}</th><th>{tr('col.campaign')}</th><th>{tr('col.product')}</th><th>{tr('col.received')}</th>
                 <th>{tr('col.status')}</th><th>{tr('col.winner')}</th><th title={tr('col.toAssign.title')}>{tr('col.toAssign')}</th>
-                <th title={tr('col.ring.title')}>{tr('col.ring')}</th><th title={tr('col.provider.title')}>{tr('col.provider')}</th></tr>
+                <th title={tr('col.ring.title')}>{tr('col.ring')}</th><th title={tr('col.provider.title')}>{tr('col.provider')}</th><th>{tr('col.actions')}</th></tr>
             </thead>
             <tbody>
               {state.calls.map(c => (
@@ -113,6 +113,18 @@ export function Dashboard() {
                   <td>{formatMs(c.assignmentMs)}</td>
                   <td>{formatMs(c.ringMs)}</td>
                   <td className="soft">{formatMs(c.providerConnectMs)}</td>
+                  <td>
+                    {(c.status === 'RINGING' || c.status === 'ASSIGNED') && (
+                      <span className="buttons">
+                        <button className="btn small-btn" onClick={() => void callerHangup(c.providerCallId)}
+                          aria-label={tr('calls.hangup.aria', { id: short(c.id) })}><Icon name="phoneOff" size={14} />{tr('calls.hangup')}</button>
+                        {c.status === 'ASSIGNED' && c.assignedAgentId && (
+                          <button className="btn small-btn" onClick={() => void agentComplete(c.id, c.assignedAgentId!)}
+                            aria-label={tr('calls.complete.aria', { id: short(c.id) })}><Icon name="square" size={14} />{tr('calls.complete')}</button>
+                        )}
+                      </span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

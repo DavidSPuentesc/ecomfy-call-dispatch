@@ -193,3 +193,5 @@ tbody tr:hover { background: rgba(157, 184, 255, 0.04); }
 .lang button { height: 26px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font: 600 12px var(--mono); cursor: pointer; }
 .lang button:hover { color: var(--text); }
 .lang button[aria-pressed='true'] { background: #1A2238; color: var(--text); }
+
+.btn.small-btn { height: 30px; padding: 0 10px; font-size: 13px; gap: 6px; }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { api } from './api.ts'
-import { short, summarizeAccepts, type AcceptOutcome } from './logic.ts'
+import { agentComplete, api, callerHangup } from './api.ts'
+import { judgeHangupRace, short, summarizeAccepts, type AcceptOutcome, type HangupRaceVerdict } from './logic.ts'
+import type { AgentSnapshotDto, CallDto } from './types.ts'
 import { conflictText, tr, useLang } from './i18n.ts'
 import { Icon, SectionHead } from './ui.tsx'
 
@@ -29,15 +30,34 @@ async function createAvailableAgent(products: string[]) {
   return r
 }
 
-const incoming = (product: string) => api<{ callId: string; status: string }>('POST', '/api/webhooks/telephony/simulated', {
-  type: 'call.incoming', providerCallId: `WEB-${uniq()}`, from: '+13055550100',
+const incoming = (product: string, providerCallId = `WEB-${uniq()}`) => api<{ callId: string; status: string }>('POST', '/api/webhooks/telephony/simulated', {
+  type: 'call.incoming', providerCallId, from: '+13055550100',
   campaignId: CAMPAIGN, product, occurredAt: new Date().toISOString(), providerConnectMs: 150,
 })
 
 const accept = (callId: string, agentId: string) => api('POST', `/api/calls/${callId}/accept`, { agentId })
 // After the talk time the winner hangs up, so the agent goes back to AVAILABLE for the next round.
 const completeLater = (callId: string, agentId: string, seconds: number) =>
-  setTimeout(() => void api('POST', `/api/calls/${callId}/complete`, { agentId }), seconds * 1000)
+  setTimeout(() => void agentComplete(callId, agentId), seconds * 1000)
+
+const getCall = (callId: string) => api<CallDto>('GET', `/api/calls/${callId}`)
+const agentStatus = async (agentId: string) =>
+  (await api<AgentSnapshotDto>('GET', `/api/agents/${agentId}/snapshot`)).data?.agent.status
+
+/** Fresh agents on a product nobody else has, so an edge-case test never touches the other calls on screen. */
+async function isolatedAgents(n: number) {
+  await ensureCampaign()
+  const product = `EDGE-${uniq()}`
+  const created = await Promise.all(Array.from({ length: n }, () => createAvailableAgent([product])))
+  return created.every(r => r.ok) ? { product, ids: created.map(r => r.data.id) } : null
+}
+
+/** Starts a call on the isolated product and returns it only if it is ringing. */
+async function ringingCall(product: string) {
+  const providerCallId = `WEB-${uniq()}`
+  const r = await incoming(product, providerCallId)
+  return { ok: r.ok && r.data.status === 'RINGING', callId: r.data?.callId, providerCallId, status: r.data?.status ?? r.code ?? String(r.status) }
+}
 
 const shuffled = <T,>(xs: T[]) => xs.map(x => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(p => p[1])
 
@@ -50,6 +70,7 @@ export function DevControls() {
   const [autoAccept, setAutoAccept] = useState(true)
   const [talkSeconds, setTalkSeconds] = useState(10)
   const [busy, setBusy] = useState(false)
+  const [rounds, setRounds] = useState(10)
   const say = (line: string) => setLog(l => [[new Date().toLocaleTimeString(), line] as [string, string], ...l].slice(0, 60))
 
   async function onCreateAgent() {
@@ -115,6 +136,69 @@ export function DevControls() {
     setBusy(false)
   }
 
+  // Caller hangs up while the call rings: ABANDONED, offers cancelled, and a late accept must be refused.
+  async function onHangupRinging() {
+    setBusy(true)
+    const name = tr('edge.ringing')
+    const s = await isolatedAgents(2)
+    const call = s && await ringingCall(s.product)
+    if (!s || !call || !call.ok) { say(tr('edge.setupFailed', { test: name, status: call?.status ?? '-' })); setBusy(false); return }
+    await callerHangup(call.providerCallId)
+    const late = await accept(call.callId, s.ids[0])
+    const status = (await getCall(call.callId)).data?.status
+    const ok = status === 'ABANDONED' && !late.ok
+    say(tr('edge.ringing.result', { status: status ?? '?', code: late.ok ? '200' : `${late.status} ${late.code}`, mark: ok ? '✔' : tr('log.broken') }))
+    setBusy(false)
+  }
+
+  // Agent accepts, then the caller hangs up: COMPLETED by caller_hangup and the agent is free again.
+  async function onHangupAfterAccept() {
+    setBusy(true)
+    const name = tr('edge.afterAccept')
+    const s = await isolatedAgents(2)
+    const call = s && await ringingCall(s.product)
+    if (!s || !call || !call.ok) { say(tr('edge.setupFailed', { test: name, status: call?.status ?? '-' })); setBusy(false); return }
+    const won = await accept(call.callId, s.ids[0])
+    await callerHangup(call.providerCallId)
+    const final = (await getCall(call.callId)).data
+    const agent = await agentStatus(s.ids[0])
+    const ok = won.ok && final?.status === 'COMPLETED' && final.endReason === 'caller_hangup' && agent === 'AVAILABLE'
+    say(tr('edge.after.result', {
+      accept: won.ok ? '200' : `${won.status} ${won.code}`, status: final?.status ?? '?', reason: final?.endReason ?? '-',
+      agent: agent ?? '?', mark: ok ? '✔' : tr('log.broken'),
+    }))
+    setBusy(false)
+  }
+
+  // N rounds of 3 accepts + the caller's hang-up fired at the same moment; every round must end in a legal state.
+  async function onHangupRace() {
+    setBusy(true)
+    const name = tr('edge.race')
+    const s = await isolatedAgents(3)
+    if (!s) { say(tr('edge.setupFailed', { test: name, status: '-' })); setBusy(false); return }
+    const tally: Record<HangupRaceVerdict, number> = { hangup: 0, accept: 0, violation: 0 }
+    for (let n = 1; n <= rounds; n++) {
+      const call = await ringingCall(s.product)
+      if (!call.ok) { say(tr('edge.setupFailed', { test: name, status: call.status })); break }
+      // Without jitter the request sent first always wins; a random 0-6 ms start per request lets both outcomes show up.
+      const jitter = <T,>(send: () => Promise<T>) => new Promise<void>(r => setTimeout(r, Math.random() * 6)).then(send)
+      const [hang, ...accepts] = await Promise.all([
+        jitter(() => callerHangup(call.providerCallId)), ...s.ids.map(id => jitter(() => accept(call.callId, id))),
+      ])
+      const winners = accepts.map((r, i) => (r.ok ? s.ids[i] : null)).filter((id): id is string => id !== null)
+      const final = (await getCall(call.callId)).data
+      const freed = winners.length === 0 || (await agentStatus(winners[0])) === 'AVAILABLE'
+      const verdict = hang.ok ? judgeHangupRace(final?.status ?? '?', final?.endReason ?? null, winners.length, freed) : 'violation'
+      tally[verdict]++
+      if (verdict === 'violation')
+        say(tr('edge.race.round', { n, status: final?.status ?? '?', winners: winners.length }))
+    }
+    say(tr('edge.race.result', {
+      rounds, hangup: tally.hangup, accept: tally.accept, bad: tally.violation, mark: tally.violation === 0 ? '✔' : tr('log.broken'),
+    }))
+    setBusy(false)
+  }
+
   async function onReset() {
     if (!window.confirm(tr('dev.reset.confirm'))) return
     const r = await api('POST', '/api/dev/reset')
@@ -152,6 +236,21 @@ export function DevControls() {
             <button className="btn" disabled={busy} onClick={onAddAgents}><Icon name="users" />{tr('dev.addAgents')}</button>
             <button className="btn primary" disabled={busy} onClick={() => onBurst(callCount)}>{tr('dev.launch')}<Icon name="arrowR" /></button>
           </div>
+        </div>
+        <div className="card pad stack">
+          <span className="eyebrow">{tr('edge.title')}</span>
+          <p className="muted small">{tr('edge.help')}</p>
+          <div className="buttons">
+            <button className="btn" disabled={busy} onClick={onHangupRinging}><Icon name="phoneOff" />{tr('edge.ringing')}</button>
+            <button className="btn" disabled={busy} onClick={onHangupAfterAccept}><Icon name="phoneMissed" />{tr('edge.afterAccept')}</button>
+          </div>
+          <div className="fields">
+            <label>{tr('edge.rounds')}<input type="number" min={1} max={200} value={rounds} onChange={num(setRounds)} /></label>
+          </div>
+          <div className="buttons">
+            <button className="btn primary" disabled={busy} onClick={onHangupRace}><Icon name="zap" />{tr('edge.race')}</button>
+          </div>
+          <p className="muted small">{tr('edge.race.help')}</p>
         </div>
         <div className="card log-card">
           <div className="eyebrow row"><Icon name="terminal" />{tr('dev.log')}</div>

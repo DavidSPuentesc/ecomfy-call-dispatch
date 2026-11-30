@@ -148,3 +148,16 @@ export function summarizeAccepts(outcomes: AcceptOutcome[]): RaceSummary {
     lost,
   }
 }
+
+export type HangupRaceVerdict = 'hangup' | 'accept' | 'violation'
+
+/**
+ * One round of "accepts and caller hang-up at the same moment". Only two outcomes are legal:
+ * the hang-up wins (ABANDONED, nobody won) or one accept wins and the hang-up then ends the
+ * assigned call (COMPLETED by caller_hangup) and frees that agent.
+ */
+export function judgeHangupRace(status: string, endReason: string | null, winners: number, winnerFreed: boolean): HangupRaceVerdict {
+  if (winners === 0 && status === 'ABANDONED') return 'hangup'
+  if (winners === 1 && status === 'COMPLETED' && endReason === 'caller_hangup' && winnerFreed) return 'accept'
+  return 'violation'
+}
