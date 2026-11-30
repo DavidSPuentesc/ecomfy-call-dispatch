@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react'
 import { link } from './api.ts'
 import { AGENT, CALL, type Tone } from './status.ts'
+import { setLang, tr, useLang, type Lang } from './i18n.ts'
 import type { AgentStatus, CallStatus } from './types.ts'
 
 // Lucide-style line icons, encoded as kind:data (p=path, c=circle, l=line, pl=polyline, pg=polygon, r=rect).
@@ -66,12 +67,12 @@ export function Pill({ tone, icon, children, title }: { tone: Tone; icon: IconNa
   return <span className={`pill t-${tone}`} title={title}><Icon name={icon} size={13} stroke={2.25} />{children}</span>
 }
 export const CallPill = ({ status }: { status: CallStatus }) => {
-  const [tone, icon, label] = CALL[status]
-  return <Pill tone={tone} icon={icon} title={status}>{label}</Pill>
+  const [tone, icon] = CALL[status]
+  return <Pill tone={tone} icon={icon} title={status}>{tr(`call.${status}`)}</Pill>
 }
 export const AgentPill = ({ status }: { status: AgentStatus }) => {
-  const [tone, icon, label] = AGENT[status]
-  return <Pill tone={tone} icon={icon} title={status}>{label}</Pill>
+  const [tone, icon] = AGENT[status]
+  return <Pill tone={tone} icon={icon} title={status}>{tr(`agent.${status}`)}</Pill>
 }
 
 export function SectionHead({ n, title, note }: { n: string; title: string; note?: string }) {
@@ -86,8 +87,9 @@ export function SectionHead({ n, title, note }: { n: string; title: string; note
 
 /** Page frame: brand, the two screens as tabs, and the live-connection badge. */
 export function Shell({ screen, agentHref, connected, children }: {
-  screen: 'dashboard' | 'agent'; agentHref: string; connected: boolean; children: ReactNode
+  screen: 'dashboard' | 'agent'; agentHref: string; connected?: boolean; children: ReactNode
 }) {
+  const lang = useLang()
   return (
     <div className="app">
       <div className="dots" aria-hidden="true" />
@@ -95,15 +97,23 @@ export function Shell({ screen, agentHref, connected, children }: {
         <div className="brand">
           <span className="logo">ecomfy<span>lead</span></span>
           <span className="divider" />
-          <span className="eyebrow">Call dispatch</span>
+          <span className="eyebrow">{tr('brand.sub')}</span>
         </div>
         <nav className="tabs">
-          <a href={link('/')} aria-current={screen === 'dashboard' ? 'page' : undefined}><Icon name="dash" />Dashboard</a>
-          <a href={agentHref} aria-current={screen === 'agent' ? 'page' : undefined}><Icon name="headphones" />Agent panel</a>
+          <a href={link('/')} aria-current={screen === 'dashboard' ? 'page' : undefined}><Icon name="dash" />{tr('nav.dashboard')}</a>
+          <a href={agentHref} aria-current={screen === 'agent' ? 'page' : undefined}><Icon name="headphones" />{tr('nav.agent')}</a>
         </nav>
-        <span role="status" className={connected ? 'live' : 'live off'}>
-          <span className="live-dot" />{connected ? 'Live' : 'Reconnecting…'}
-        </span>
+        <div role="group" aria-label={tr('lang.label')} className="lang">
+          {(['en', 'es'] as Lang[]).map(l => (
+            <button key={l} type="button" aria-pressed={lang === l} onClick={() => setLang(l)}>{l.toUpperCase()}</button>
+          ))}
+        </div>
+        {/* No badge on pages without a live stream (connected undefined). */}
+        {connected !== undefined && (
+          <span role="status" className={connected ? 'live' : 'live off'}>
+            <span className="live-dot" />{connected ? tr('live') : tr('reconnecting')}
+          </span>
+        )}
       </header>
       <main className="page">{children}</main>
     </div>

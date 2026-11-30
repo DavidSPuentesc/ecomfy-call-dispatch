@@ -187,3 +187,9 @@ tbody tr:hover { background: rgba(157, 184, 255, 0.04); }
   .hero { padding: 22px 20px; }
   .card.pad, .hero-card { padding: 20px; }
 }
+
+/* language switch */
+.lang { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+.lang button { height: 26px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font: 600 12px var(--mono); cursor: pointer; }
+.lang button:hover { color: var(--text); }
+.lang button[aria-pressed='true'] { background: #1A2238; color: var(--text); }

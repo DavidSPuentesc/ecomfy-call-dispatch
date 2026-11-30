@@ -4,33 +4,38 @@ import { applyDashboardEvent, emptyDashboard, formatMs, formatPercent, formatTim
 import type { AgentDto, CallDto, MetricsDto } from './types.ts'
 import { DevControls } from './DevControls.tsx'
 import { AgentPill, CallPill, Icon, type IconName, Pill, SectionHead, Shell } from './ui.tsx'
+import { tr, useLang } from './i18n.ts'
 
 const HEARTBEAT_TTL_MS = 15_000 // Dispatch:HeartbeatTtlSeconds default
 
 // tone colors a tile when its number signals trouble; the number itself still says it without color.
-type Tile = { label: string; icon: IconName; value: (m: MetricsDto) => string; why: string; tone?: (m: MetricsDto) => 'warn' | 'bad' | undefined }
+// Label and hint come from i18n.ts: `tile.<id>` and `tile.<id>.why`.
+type TileId = 'incoming' | 'ringing' | 'assigned' | 'unanswered' | 'available' | 'busy' | 'avg'
+  | 'p50' | 'p95' | 'p99' | 'offers' | 'lost' | 'abandon' | 'noAgent' | 'stale' | 'retries'
+type Tile = { id: TileId; icon: IconName; value: (m: MetricsDto) => string; tone?: (m: MetricsDto) => 'warn' | 'bad' | undefined }
 const MANDATORY: Tile[] = [
-  { label: 'Incoming', icon: 'phoneIn', value: m => `${m.incoming}`, why: 'Total demand; the base for every rate.' },
-  { label: 'In distribution', icon: 'phoneCall', value: m => `${m.ringing}`, why: 'Calls ringing right now; a growing number means agents are not answering.', tone: m => (m.ringing > 0 ? 'warn' : undefined) },
-  { label: 'Assigned', icon: 'userCheck', value: m => `${m.assigned}`, why: 'Calls that reached exactly one agent.' },
-  { label: 'Unanswered', icon: 'phoneMissed', value: m => `${m.unanswered}`, why: 'Rang for the full timeout with nobody accepting: lost revenue.', tone: m => (m.unanswered > 0 ? 'bad' : undefined) },
-  { label: 'Agents available', icon: 'users', value: m => `${m.agentsAvailable}`, why: 'Capacity to take the next call.' },
-  { label: 'Agents busy', icon: 'headphones', value: m => `${m.agentsBusy}`, why: 'Agents on a call; with "available" it shows utilisation.' },
-  { label: 'Avg assignment time', icon: 'timer', value: m => formatMs(m.avgAssignmentMs), why: 'How long the caller waits before an agent claims the call.' },
+  { id: 'incoming', icon: 'phoneIn', value: m => `${m.incoming}` },
+  { id: 'ringing', icon: 'phoneCall', value: m => `${m.ringing}`, tone: m => (m.ringing > 0 ? 'warn' : undefined) },
+  { id: 'assigned', icon: 'userCheck', value: m => `${m.assigned}` },
+  { id: 'unanswered', icon: 'phoneMissed', value: m => `${m.unanswered}`, tone: m => (m.unanswered > 0 ? 'bad' : undefined) },
+  { id: 'available', icon: 'users', value: m => `${m.agentsAvailable}` },
+  { id: 'busy', icon: 'headphones', value: m => `${m.agentsBusy}` },
+  { id: 'avg', icon: 'timer', value: m => formatMs(m.avgAssignmentMs) },
 ]
 const EXTRA: Tile[] = [
-  { label: 'p50 assignment', icon: 'gauge', value: m => formatMs(m.p50AssignmentMs), why: 'Typical wait; less sensitive to outliers than the average.' },
-  { label: 'p95 assignment', icon: 'gauge', value: m => formatMs(m.p95AssignmentMs), why: '1 caller in 20 waits longer than this.' },
-  { label: 'p99 assignment', icon: 'gauge', value: m => formatMs(m.p99AssignmentMs), why: 'Tail latency; where lock contention would show first.' },
-  { label: 'Offers per call', icon: 'share', value: m => (m.offersPerCall == null ? '—' : m.offersPerCall.toFixed(2)), why: 'Ring-all fan-out; higher means more agents interrupted per call.' },
-  { label: 'Lost claims', icon: 'shield', value: m => `${m.lostClaims}`, why: 'Accepts that got 409 because someone else won: proof the race is real and handled.' },
-  { label: 'Abandonment rate', icon: 'phoneOff', value: m => formatPercent(m.abandonmentRate), why: 'Callers who hung up while ringing; the customer-facing failure.' },
-  { label: 'No-agent calls', icon: 'userX', value: m => `${m.noAgent}`, why: 'Calls with no eligible available agent: a staffing or routing gap.' },
-  { label: 'Stale agents', icon: 'activity', value: m => `${m.staleAgents}`, why: 'Busy agents whose heartbeat stopped; their call may be reaped as FAILED.' },
-  { label: 'Tx retries', icon: 'refresh', value: m => `${m.transactionRetries}`, why: 'Deadlock/serialization retries; should stay 0 with the fixed lock order.' },
+  { id: 'p50', icon: 'gauge', value: m => formatMs(m.p50AssignmentMs) },
+  { id: 'p95', icon: 'gauge', value: m => formatMs(m.p95AssignmentMs) },
+  { id: 'p99', icon: 'gauge', value: m => formatMs(m.p99AssignmentMs) },
+  { id: 'offers', icon: 'share', value: m => (m.offersPerCall == null ? '—' : m.offersPerCall.toFixed(2)) },
+  { id: 'lost', icon: 'shield', value: m => `${m.lostClaims}` },
+  { id: 'abandon', icon: 'phoneOff', value: m => formatPercent(m.abandonmentRate) },
+  { id: 'noAgent', icon: 'userX', value: m => `${m.noAgent}` },
+  { id: 'stale', icon: 'activity', value: m => `${m.staleAgents}` },
+  { id: 'retries', icon: 'refresh', value: m => `${m.transactionRetries}` },
 ]
 
 export function Dashboard() {
+  useLang()
   const [state, dispatch] = useReducer(
     (s: typeof emptyDashboard, a: { type: string; data: unknown }) => applyDashboardEvent(s, a.type, a.data),
     emptyDashboard,
@@ -70,30 +75,31 @@ export function Dashboard() {
       <div className="hero">
         <span className="corner tl" aria-hidden="true">+</span><span className="corner tr" aria-hidden="true">+</span>
         <span className="corner bl" aria-hidden="true">+</span><span className="corner br" aria-hidden="true">+</span>
-        <p className="eyebrow">Ecomfy Lead · Live calls</p>
-        <h1>Real calls. Real agents.<br /><span className="muted">Measured live.</span></h1>
-        <p className="updated"><Icon name="clock" />Updated {updatedAt ?? '—'}</p>
+        <p className="eyebrow">{tr('hero.eyebrow')}</p>
+        <h1>{tr('hero.title1')}<br /><span className="muted">{tr('hero.title2')}</span></h1>
+        <p className="updated"><Icon name="clock" />{tr('hero.updated', { t: updatedAt ?? '—' })}</p>
       </div>
 
-      <section aria-label="Indicators" className="section">
-        <SectionHead n="01" title="Indicators" />
+      <section aria-label={tr('sec.indicators')} className="section">
+        <SectionHead n="01" title={tr('sec.indicators')} />
         <Tiles tiles={MANDATORY} m={m} primary />
       </section>
 
-      <section aria-label="Diagnostics" className="section">
-        <SectionHead n="02" title="Diagnostics" />
+      <section aria-label={tr('sec.diagnostics')} className="section">
+        <SectionHead n="02" title={tr('sec.diagnostics')} />
         <Tiles tiles={EXTRA} m={m} />
       </section>
 
       <DevControls />
 
-      <section aria-label="Calls" className="section">
-        <SectionHead n="04" title="Calls" note="latest 100" />
+      <section aria-label={tr('sec.calls')} className="section">
+        <SectionHead n="04" title={tr('sec.calls')} note={tr('sec.latest')} />
         <div className="card table-wrap">
           <table className="wide">
             <thead>
-              <tr><th>Call</th><th>Campaign</th><th>Product</th><th>Received</th><th>Status</th><th>Winner</th>
-                <th title="Time to assignment">To assign</th><th title="Ring time">Ring</th><th title="Provider connect">Provider</th></tr>
+              <tr><th>{tr('col.call')}</th><th>{tr('col.campaign')}</th><th>{tr('col.product')}</th><th>{tr('col.received')}</th>
+                <th>{tr('col.status')}</th><th>{tr('col.winner')}</th><th title={tr('col.toAssign.title')}>{tr('col.toAssign')}</th>
+                <th title={tr('col.ring.title')}>{tr('col.ring')}</th><th title={tr('col.provider.title')}>{tr('col.provider')}</th></tr>
             </thead>
             <tbody>
               {state.calls.map(c => (
@@ -111,16 +117,17 @@ export function Dashboard() {
               ))}
             </tbody>
           </table>
-          {state.calls.length === 0 && <p className="empty">No calls yet — simulate one from Dev controls.</p>}
+          {state.calls.length === 0 && <p className="empty">{tr('calls.empty')}</p>}
         </div>
       </section>
 
-      <section aria-label="Agents" className="section">
-        <SectionHead n="05" title="Agents" />
+      <section aria-label={tr('sec.agents')} className="section">
+        <SectionHead n="05" title={tr('sec.agents')} />
         <div className="card table-wrap">
           <table>
             <thead>
-              <tr><th>Agent</th><th>Status</th><th>Campaigns</th><th>Products</th><th>Received</th><th>Accepted</th><th /></tr>
+              <tr><th>{tr('col.agent')}</th><th>{tr('col.status')}</th><th>{tr('col.campaigns')}</th><th>{tr('col.products')}</th>
+                <th>{tr('panel.received')}</th><th>{tr('col.accepted')}</th><th /></tr>
             </thead>
             <tbody>
               {state.agents.map(a => (
@@ -129,7 +136,7 @@ export function Dashboard() {
                   <td>
                     <span className="pills">
                       <AgentPill status={a.status} />
-                      {isStale(a, now, HEARTBEAT_TTL_MS) && <Pill tone="warn" icon="activity" title="No heartbeat within the TTL">Stale</Pill>}
+                      {isStale(a, now, HEARTBEAT_TTL_MS) && <Pill tone="warn" icon="activity" title={tr('agents.stale.title')}>{tr('agents.stale')}</Pill>}
                     </span>
                   </td>
                   <td>{a.campaigns.join(', ')}</td>
@@ -137,15 +144,15 @@ export function Dashboard() {
                   <td>{a.offersReceived}</td>
                   <td>{a.callsAccepted}</td>
                   <td className="right">
-                    <a className="btn ghost-link" href={link(`/agent/${encodeURIComponent(a.id)}`)} aria-label={`Open panel for ${a.id}`}>
-                      Open panel<Icon name="arrowUR" />
+                    <a className="btn ghost-link" href={link(`/agent/${encodeURIComponent(a.id)}`)} aria-label={tr('agents.open.aria', { id: a.id })}>
+                      {tr('agents.open')}<Icon name="arrowUR" />
                     </a>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {state.agents.length === 0 && <p className="empty">No agents — add one from Dev controls.</p>}
+          {state.agents.length === 0 && <p className="empty">{tr('agents.empty')}</p>}
         </div>
       </section>
     </Shell>
@@ -158,11 +165,11 @@ function Tiles({ tiles, m, primary = false }: { tiles: Tile[]; m: MetricsDto | n
       {tiles.map(t => {
         const tone = m ? t.tone?.(m) : undefined
         return (
-          <div key={t.label} className={tone ? `tile t-${tone}` : 'tile'} title={t.why}>
+          <div key={t.id} className={tone ? `tile t-${tone}` : 'tile'} title={tr(`tile.${t.id}.why`)}>
             <span className="ghost" aria-hidden="true"><Icon name={t.icon} size={primary ? 112 : 92} stroke={1.5} /></span>
-            <dt>{primary && <span className="dot" />}{t.label}</dt>
+            <dt>{primary && <span className="dot" />}{tr(`tile.${t.id}`)}</dt>
             <dd className="value">{m ? t.value(m) : '—'}</dd>
-            <dd className="why">{t.why}</dd>
+            <dd className="why">{tr(`tile.${t.id}.why`)}</dd>
           </div>
         )
       })}

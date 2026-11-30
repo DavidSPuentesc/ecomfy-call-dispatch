@@ -5,6 +5,7 @@ import {
   applyAgentEvent, applyDashboardEvent, conflictMessage, emptyDashboard,
   formatMs, formatPercent, isStale, secondsLeft, summarizeAccepts,
 } from './logic.ts'
+import { conflictText, setLang, tr } from './i18n.ts'
 import type { AgentDto, CallDto } from './types.ts'
 
 const agent = (over: Partial<AgentDto> = {}): AgentDto => ({
@@ -109,4 +110,13 @@ test('summarizeAccepts counts winners per call and losses by code', () => {
     { callId: 'c', ok: true, code: null }, { callId: 'c', ok: true, code: null },
   ])
   assert.deepEqual(s, { calls: 3, oneWinner: 1, manyWinners: 1, noWinner: 1, lost: { ALREADY_TAKEN: 1, AGENT_NOT_AVAILABLE: 2 } })
+})
+
+test('tr fills placeholders and follows the selected language', () => {
+  assert.equal(tr('log.created', { id: 'AGT-1' }), 'Created agent AGT-1 (AVAILABLE)')
+  setLang('es')
+  assert.equal(tr('log.created', { id: 'AGT-1' }), 'Agente AGT-1 creado (AVAILABLE)')
+  assert.equal(conflictText('ALREADY_TAKEN'), 'Ya tomada: otro agente ganó esta llamada.')
+  setLang('en')
+  assert.equal(conflictText('ALREADY_TAKEN'), conflictMessage('ALREADY_TAKEN'))
 })
