@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using Dispatch.Application;
 using Dispatch.Domain;
 using Microsoft.AspNetCore.Hosting;
@@ -7,6 +5,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Dispatch.Integration.Tests.Api;
 
+/// <summary>Stream framing and startup guards over fakes. The real three-agent race is in PgApiTests.</summary>
 public sealed class SseStreamTests
 {
     private static readonly Guid CallId = Guid.Parse("44444444-4444-4444-4444-444444444444");
@@ -42,85 +41,6 @@ public sealed class SseStreamTests
         var ringing = await sse.NextAsync(ct);
         Assert.Equal("call.ringing", ringing.Event);
         Assert.Equal("RINGING", ringing.Data.GetProperty("status").GetString());
-    }
-
-    /// <summary>
-    /// Scenario 1 over real SSE clients. Until WP2/WP3 merge, the accept use case is a first-wins stub;
-    /// after integration the orchestrator reruns this with the real AcceptOffer + Postgres.
-    /// </summary>
-    [Fact]
-    public async Task sse_three_agent_clients_accept_one_gets_assigned_two_get_taken()
-    {
-        using var f = new ApiFactory();
-        string[] agents = ["AGT-1", "AGT-2", "AGT-3"];
-        foreach (var id in agents) f.Agents.AgentList.Add(TestData.Agent(id));
-        var ct = Timeout();
-
-        var winner = 0;
-        f.UseCases.On<AcceptOfferCommand, AcceptOfferResult>(c =>
-        {
-            if (Interlocked.CompareExchange(ref winner, 1, 0) != 0) return Result<AcceptOfferResult>.Fail(ErrorCodes.AlreadyTaken, "taken");
-            var losers = agents.Where(a => a != c.AgentId).ToList();
-            f.Hub.Publish(new DomainEvent(EventTypes.CallAssigned, c.CallId, c.AgentId, f.Clock.UtcNow,
-                new { c.CallId, c.AgentId, AssignedAt = f.Clock.UtcNow }));
-            foreach (var loser in losers)
-                f.Hub.Publish(new DomainEvent(EventTypes.CallTaken, c.CallId, loser, f.Clock.UtcNow, new { c.CallId, WinnerAgentId = c.AgentId }));
-            return Result<AcceptOfferResult>.Ok(new AcceptOfferResult(c.CallId, c.AgentId, CallStatus.ASSIGNED, f.Clock.UtcNow, losers, []));
-        });
-
-        var client = f.CreateClient();
-        var streams = new Dictionary<string, SseReader>();
-        var responses = new List<HttpResponseMessage>();
-        foreach (var id in agents)
-        {
-            var (response, sse) = await OpenAsync(client, $"/api/stream/agents/{id}", ct);
-            responses.Add(response);
-            Assert.Equal("snapshot", (await sse.NextAsync(ct)).Event); // subscribed from here on
-            streams[id] = sse;
-        }
-
-        foreach (var id in agents)
-            f.Hub.Publish(new DomainEvent(EventTypes.OfferCreated, CallId, id, f.Clock.UtcNow,
-                new OfferNotice(CallId, "HEALTH_INSURANCE", "MEDICARE", "+13055550123", f.Clock.UtcNow.AddSeconds(30))));
-        foreach (var id in agents)
-        {
-            var offer = await streams[id].NextAsync(ct);
-            Assert.Equal("offer.created", offer.Event);
-            Assert.Equal(CallId, offer.Data.GetProperty("callId").GetGuid());
-        }
-
-        // All three accept at once (barrier: none starts before all are ready).
-        using var barrier = new Barrier(agents.Length);
-        var accepts = agents.Select(id => Task.Run(async () =>
-        {
-            barrier.SignalAndWait(ct);
-            using var body = new StringContent($$"""{ "agentId": "{{id}}" }""", Encoding.UTF8, "application/json");
-            var response = await client.PostAsync($"/api/calls/{CallId}/accept", body, ct);
-            return (id, response.StatusCode, Code: response.StatusCode == HttpStatusCode.OK ? null : await response.ErrorCodeAsync());
-        }, ct)).ToList();
-        var results = await Task.WhenAll(accepts);
-
-        var won = Assert.Single(results, r => r.StatusCode == HttpStatusCode.OK);
-        Assert.All(results.Where(r => r != won), r =>
-        {
-            Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
-            Assert.Equal(ErrorCodes.AlreadyTaken, r.Code);
-        });
-
-        var assigned = await streams[won.id].NextAsync(ct);
-        Assert.Equal("call.assigned", assigned.Event);
-        Assert.Equal(won.id, assigned.Data.GetProperty("agentId").GetString());
-        foreach (var loser in agents.Where(a => a != won.id))
-        {
-            var taken = await streams[loser].NextAsync(ct);
-            Assert.Equal("call.taken", taken.Event);
-            Assert.Equal(won.id, taken.Data.GetProperty("winnerAgentId").GetString());
-        }
-
-        // t3 for each agent and t7 for the winner, recorded when written to the stream.
-        Assert.Equal(3, f.Calls.Appended.Count(e => e.Type == EventTypes.OfferSent));
-        Assert.Equal(won.id, Assert.Single(f.Calls.Appended, e => e.Type == EventTypes.AssignedEmitted).AgentId);
-        foreach (var r in responses) r.Dispose();
     }
 
     [Fact]

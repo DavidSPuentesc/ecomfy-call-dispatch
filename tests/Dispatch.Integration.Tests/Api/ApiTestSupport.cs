@@ -139,6 +139,19 @@ public static class TestData
     public static async Task<JsonElement> JsonAsync(this HttpResponseMessage response) =>
         JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
 
+    /// <summary>
+    /// Waits for server work the test cannot await (delivery marks are written after the frame is flushed).
+    /// No sleep: it yields and re-checks; the token only makes a hang fail fast.
+    /// </summary>
+    public static async Task UntilAsync(Func<Task<bool>> condition, CancellationToken ct)
+    {
+        while (!await condition())
+        {
+            ct.ThrowIfCancellationRequested();
+            await Task.Yield();
+        }
+    }
+
     public static async Task<string> ErrorCodeAsync(this HttpResponseMessage response) =>
         (await response.JsonAsync()).GetProperty("error").GetProperty("code").GetString()!;
 }
