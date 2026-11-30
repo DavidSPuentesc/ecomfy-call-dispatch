@@ -15,7 +15,7 @@ Updated after every integration. One line per package.
 | WP7 Scenarios | **integrated** 2026-11-30 (claude; approved by code-reviewer + concurrency-auditor); follow-ups in main: t6 claim.committed written, timestamp-order invariant dropped (false positives), BUSY/PENDING invariants added, R2 documented; suite 126/126 | wp/7-scenarios | merged | optional: accept counts as heartbeat (owner) |
 | WP8 Reto 1 | **integrated** (approved); literal questions added, P7 product section 6.3 added by orchestrator | wp/8-reto1 | merged | owner to review 6.3; sections 10 and 12 consistency |
 | WP9 Docs | **integrated** 2026-11-30 (claude; fact-checked; orchestrator fixed: p99 cause marked as hypothesis, API port 5000 everywhere) | wp/9-docs | merged | owner: clean-machine run of README section 3 |
-| WP10 Hardening | pending | wp/10-hardening | - | all |
+| WP10 Hardening | **integrated** 2026-11-30 (126/126, race 3/3, mutation demo rehearsed, scans clean) | wp/10-hardening | merged | owner: dashboard live check, clean-machine run, /defense, final tag |
 
 ## Definition of Done checklist (AGENTS.md section 12)
 
