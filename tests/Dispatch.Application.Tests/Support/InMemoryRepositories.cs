@@ -14,6 +14,8 @@ public sealed class InMemoryRepositories(FakeClock clock) : ICallRepository, IAg
     public DispatchError? Failure { get; set; }
     public TaskCompletionSource? BeforeCommit { get; set; }
     public TaskCompletionSource? ContinueCommit { get; set; }
+    public Action? AfterCommit { get; set; }
+    public bool FailReads { get; set; }
     private readonly Dictionary<(string, string), Guid> _providerCalls = [];
     private long _offerId;
     private static Task<Result<T>> Ok<T>(T value) => Task.FromResult(Result<T>.Ok(value));
@@ -37,6 +39,7 @@ public sealed class InMemoryRepositories(FakeClock clock) : ICallRepository, IAg
         _providerCalls[(command.Provider, command.ProviderCallId)] = id;
         foreach (var agent in agents) Offers.Add(new(++_offerId, id, agent, OfferStatus.PENDING, now, null));
         Committed = true;
+        AfterCommit?.Invoke();
         return Result<ReceiveCallResult>.Ok(new(id, status, false, agents.Length == 0 ? null : now.AddSeconds(30), agents));
     }
 
@@ -82,10 +85,14 @@ public sealed class InMemoryRepositories(FakeClock clock) : ICallRepository, IAg
         if (!hangup && (call.Status != CallStatus.ASSIGNED || (agent is not null && call.AssignedAgentId != agent))) return Fail<CallEndedResult>(ErrorCodes.InvalidTransition);
         var status = call.Status == CallStatus.RINGING ? CallStatus.ABANDONED : CallStatus.COMPLETED;
         var cancelled = ChangeOffers(id, OfferStatus.CANCELLED);
+        string? freed = null;
         if (call.AssignedAgentId is { } owner && Agents[owner].CurrentCallId == id)
+        {
             Agents[owner] = Agents[owner] with { Status = AgentStatus.AVAILABLE, CurrentCallId = null };
+            freed = owner;
+        }
         Calls[id] = call with { Status = status, EndedAt = clock.UtcNow };
-        return Ok(new CallEndedResult(id, status, true, call.AssignedAgentId, cancelled, clock.UtcNow));
+        return Ok(new CallEndedResult(id, status, true, freed, cancelled, clock.UtcNow));
     }
 
     public Task<Result<AcceptOfferResult>> AcceptOfferAsync(AcceptOfferCommand command, DateTimeOffset requestedAt, CancellationToken ct)
@@ -118,6 +125,7 @@ public sealed class InMemoryRepositories(FakeClock clock) : ICallRepository, IAg
     }
     public Task<CallDto?> GetCallAsync(Guid callId, CancellationToken ct)
     {
+        if (FailReads) throw new InvalidOperationException("Simulated read failure.");
         return Task.FromResult(Calls.GetValueOrDefault(callId));
     }
     public Task<IReadOnlyList<CallDto>> ListCallsAsync(CallQuery query, CancellationToken ct)

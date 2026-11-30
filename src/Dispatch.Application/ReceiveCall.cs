@@ -11,15 +11,19 @@ public sealed class ReceiveCall(ICallRepository repository, IEventPublisher publ
         var result = await repository.ReceiveCallAsync(command, clock.UtcNow, ct);
         if (!result.IsSuccess) return result;
         var value = result.Value!;
-        if (!value.Duplicate)
+        if (value.Duplicate) return result;
+        // Offers first, built from command + result only: a failed dashboard read below must not leave agents unrung.
+        foreach (var agent in value.OfferedAgentIds)
+            UseCaseEvents.Emit(publisher, clock, EventTypes.OfferCreated, value.CallId, agent,
+                new OfferNotice(value.CallId, command.CampaignId, command.Product, command.From, value.RingExpiresAt!.Value));
+        var call = await repository.GetCallAsync(value.CallId, ct);
+        UseCaseEvents.Emit(publisher, clock, EventTypes.CallCreated, value.CallId, data: call);
+        if (value.Status == CallStatus.RINGING)
+            UseCaseEvents.Emit(publisher, clock, EventTypes.CallRinging, value.CallId, data: call);
+        else
         {
-            var call = await repository.GetCallAsync(value.CallId, CancellationToken.None);
-            UseCaseEvents.Emit(publisher, clock, EventTypes.CallCreated, value.CallId, data: call);
-            UseCaseEvents.Emit(publisher, clock, value.Status == CallStatus.RINGING ? EventTypes.CallRinging : EventTypes.CallNoAgent,
-                value.CallId, data: value.Status == CallStatus.RINGING ? (object?)call : new { callId = value.CallId, at = clock.UtcNow });
-            foreach (var agent in value.OfferedAgentIds)
-                UseCaseEvents.Emit(publisher, clock, EventTypes.OfferCreated, value.CallId, agent,
-                    new OfferNotice(value.CallId, command.CampaignId, command.Product, command.From, value.RingExpiresAt!.Value));
+            var endedAt = call?.EndedAt ?? clock.UtcNow;
+            UseCaseEvents.Emit(publisher, clock, EventTypes.CallNoAgent, value.CallId, data: new { callId = value.CallId, at = endedAt }, at: endedAt);
         }
         return result;
     }
