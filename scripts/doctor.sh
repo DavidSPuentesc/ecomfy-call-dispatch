@@ -32,4 +32,25 @@ if command -v dotnet >/dev/null 2>&1; then
 fi
 
 [ "$ok" -eq 0 ] && echo "All required tools present." || echo "Install the missing tools above, then re-run."
+
+# --codex-smoke: prove the Codex sandbox can do what a worker needs, in a throwaway repo,
+# with the same flags run-agent.sh uses. Gate for assigning packages to Codex.
+if [ "${1:-}" = "--codex-smoke" ] && command -v codex >/dev/null 2>&1; then
+  source "$(dirname "$0")/lib.sh"
+  SMOKE="$WT_ROOT/codex-smoke"
+  rm -rf "$SMOKE"; mkdir -p "$SMOKE"
+  ( cd "$SMOKE" && git init -q && echo "ping" > in.txt && git add in.txt && git -c user.name=smoke -c user.email=smoke@example.invalid commit -qm init )
+  echo "Codex smoke test in $SMOKE (flags: ${CODEX_FLAGS:---full-auto})"
+  # shellcheck disable=SC2086
+  codex exec --cd "$SMOKE" ${CODEX_FLAGS:---full-auto} \
+    "Read in.txt. Create out.txt containing exactly its content. Run 'dotnet --version' and write the output to dotnet.txt. Then run: git add out.txt dotnet.txt && git -c user.name=smoke -c user.email=smoke@example.invalid commit -m smoke. Stop." \
+    > "$SMOKE.log" 2>&1 || true
+  pass() { printf '  [ok]   %s\n' "$1"; }
+  fail() { printf '  [FAIL] %s\n' "$1"; ok=1; }
+  [ "$(cat "$SMOKE/out.txt" 2>/dev/null)" = "ping" ] && pass "read + write file" || fail "read + write file"
+  [ -s "$SMOKE/dotnet.txt" ] && pass "run dotnet" || fail "run dotnet"
+  [ "$(git -C "$SMOKE" log --oneline 2>/dev/null | wc -l)" -ge 2 ] && pass "git commit" || fail "git commit"
+  echo "  log: $SMOKE.log"
+  [ "$ok" -eq 0 ] || echo "Codex cannot work as a worker here: assign its packages to Claude workers (docs/work-packages/README.md, fallback)."
+fi
 exit "$ok"

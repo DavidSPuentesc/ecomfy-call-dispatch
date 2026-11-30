@@ -35,12 +35,14 @@ wp_worktree() { echo "$WT_ROOT/$1"; }
 # Path of the work package description file.
 wp_file() {
   local f
-  f=$(ls "$REPO_ROOT"/docs/work-packages/"$1"-*.md 2>/dev/null | head -n 1 || true)
+  f=$(ls "$REPO_ROOT"/docs/work-packages/"$1"-*.md 2>/dev/null || true)
   [ -n "$f" ] || { echo "No description file for $1" >&2; return 1; }
+  [ "$(echo "$f" | wc -l)" -eq 1 ] || { echo "More than one description file for $1:" >&2; echo "$f" >&2; return 1; }
   echo "$f"
 }
 
-# Environment that keeps dotnet inside the worktree (works in sandboxed agents).
+# Quiet, non-interactive dotnet (no telemetry, no first-run prompt). It does NOT redirect
+# NuGet or SDK caches into the worktree; worktree.sh restores packages outside the sandbox.
 dotnet_env() {
   export DOTNET_NOLOGO=1
   export DOTNET_CLI_TELEMETRY_OPTOUT=1

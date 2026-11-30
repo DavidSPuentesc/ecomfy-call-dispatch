@@ -41,8 +41,8 @@ Modular monolith, four layers, dependencies point inward: `Interfaces (Api)` -> 
 
 ## 6. Engineering rules (non-negotiable)
 
-- **Atomic claims.** Accept = one DB transaction, lock order **agent -> call -> offer**, every `UPDATE` carries its expected-state `WHERE` clause and the code checks `rowCount`. Zero rows means rollback + 409. See `docs/01-architecture.md` section "Accept transaction".
-- **Time is injected.** Never call `DateTime.UtcNow`, `DateTimeOffset.UtcNow`, or SQL `now()` for business timestamps. Use `IClock` and pass the value as a SQL parameter.
+- **Atomic claims.** Every state change (accept, receive, reject, hangup, expiry, complete, heartbeat sweep, reaper) = one DB transaction covering the call, the agent, the offers and the events. Lock order for **all** of them: **agent -> call -> offers by ascending `id`**; a transaction that touches several offers locks them first with `SELECT ... ORDER BY id FOR UPDATE`. Every `UPDATE` carries its expected-state `WHERE` clause and the code checks `rowCount`. Zero rows on a claim step means rollback + 409 with the specific code. `40P01`/`40001` means retry the whole transaction (max 3), then 503, never a 409. See `docs/01-architecture.md` sections 4 and 5.
+- **Time is injected.** Never call `DateTime.UtcNow`, `DateTimeOffset.UtcNow`, or SQL `now()` for business timestamps. Use `IClock` and pass the value as a SQL parameter. Read `@now` **after** the locks are taken, not at request entry.
 - **No `Thread.Sleep` / `Task.Delay` in tests.** Use the fake clock and explicit barriers (`Barrier`/`TaskCompletionSource`). Simulator randomness takes a seed (`--seed`) and prints it.
 - **Determinism.** Every test passes 50 consecutive runs. Concurrency tests assert invariants with SQL after the run.
 - **Small and explainable.** The owner must be able to explain every line in a 30-40 minute defense. Prefer boring code, clear names, no clever abstractions, no speculative generality.
@@ -66,14 +66,18 @@ You may edit **only** the paths of your work package. Anything else: stop and ad
 | WP7 Scenarios + concurrency tests | `tests/Dispatch.Integration.Tests/Scenarios/**`, `tests/Dispatch.Integration.Tests/Concurrency/**` |
 | WP8 Reto 1 document | `docs/reto1/**` |
 | WP9 Final docs | `README.md`, `docs/ai-usage.md`, `docs/decisions/**`, `docs/diagrams/**` |
+| WP10 Hardening | orchestrator only; may touch any path, each change reviewed like a package |
 | Everyone | their own `docs/reports/WP<n>-report.md` |
+| Reviewers (`[REVIEWER WP<n>]`) | only `docs/reports/WP<n>-review-<agent>.md` |
+
+"Frozen after WP0" means workers never edit those paths. The orchestrator may still change them in `main` to resolve a request; every such change names the packages it affects and those workers `git merge main`.
 
 ## 8. Git rules
 
 - One worktree and one branch per work package: `wp/<n>-<slug>`. Never commit to `main` directly (except the orchestrator).
 - Small commits, Conventional Commits, imperative, own words: `feat(domain): add call state machine`, `test(concurrency): three agents accept at once`, `docs(reto1): add provider cost table`. Types: feat, fix, test, docs, refactor, chore.
 - Commit after every green step. Never `--force`, never rewrite pushed history, never `git add -A` blindly (check `git status`).
-- A branch is "done" only when `scripts/verify.sh` passes in your worktree.
+- A branch is "done" only when the orchestrator has run the full `scripts/verify.sh` (with Docker) on it and on the trial merge with `main` (`scripts/integrate.sh` does this before committing the merge).
 
 ## 9. Requests to the orchestrator
 
@@ -99,8 +103,10 @@ Sandboxed workers (Codex `--full-auto`) usually have **no network and no Docker 
 
 1. Work only in the worktree you were given. Read this file, then `docs/work-packages/WP<n>-*.md`, then the docs it lists.
 2. Implement exactly the scope and acceptance criteria. Write tests first for anything concurrent or stateful.
-3. Run `scripts/verify.sh`. Fix until green.
-4. Write `docs/reports/WP<n>-report.md`: what you did, files touched, how to run it, assumptions, known limits, requests, and **AI usage notes** (what you generated vs. what needed correction).
+3. Run `scripts/verify.sh` (with the flags your prompt gives). Fix code until green. If a check fails because of the environment (no Docker, no network, sandbox denial), stop retrying it, record the exact error and move on.
+4. Write `docs/reports/WP<n>-report.md`. First line: `Status: VERIFIED` (full verify passed), `Status: UNIT_VERIFIED` (unit tests passed, integration not run here) or `Status: BLOCKED_ENV` (a check could not run; say which). Then: what you did, files touched, how to run it, checks not run, assumptions, known limits, requests, and **AI usage notes** (what you generated vs. what needed correction). Only the orchestrator turns a package into "done", after running the full suite.
+
+If your prompt starts with `[REVIEWER WP<n>]`, you are a read-only reviewer: write only your review report, never implement, merge, push or dispatch.
 5. Commit and stop. Do not merge, rebase onto other branches, push, or dispatch other agents.
 
 ## 12. Definition of Done (project level)

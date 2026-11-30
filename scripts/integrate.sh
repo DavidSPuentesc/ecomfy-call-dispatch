@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Merge an approved work package into main (no-ff keeps history readable) and re-verify main.
+# Merge an approved work package into main (no-ff keeps history readable). The merge is verified
+# before it is committed, so a branch that breaks the combined suite never lands on main.
 # Usage: scripts/integrate.sh WP<n>
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
@@ -18,9 +19,15 @@ echo "(review these paths against AGENTS.md section 7 before continuing)"
 echo "== verify the branch =="
 if [ -d "$WT" ]; then (cd "$WT" && scripts/verify.sh); fi
 
-echo "== merge =="
-git merge --no-ff "$BR" -m "merge: integrate $WP ($BR)"
+echo "== trial merge (not committed yet) =="
+git merge --no-ff --no-commit "$BR" || { git merge --abort; echo "Merge conflict with main. Ask the worker to 'git merge main' in $WT and resolve." >&2; exit 1; }
 
-echo "== verify main =="
-scripts/verify.sh
+echo "== verify the combined result before main moves =="
+if ! scripts/verify.sh; then
+  git merge --abort
+  echo "Combined main + $BR fails verification. main was NOT changed." >&2
+  exit 1
+fi
+
+git commit --no-edit -m "merge: integrate $WP ($BR)"
 echo "Integrated $WP. Update docs/STATUS.md."

@@ -52,45 +52,67 @@ Transiciones válidas viven en `Dispatch.Domain` como funciones puras, y cada `U
 
 ## 4. Transacción de aceptación (el corazón del sistema)
 
-Orden de locks fijo: **agente -> llamada -> oferta**. Todos los instantes (`@now`) vienen de `IClock`.
+Una sola transacción `READ COMMITTED`. Orden de locks fijo: **agente -> llamada -> ofertas (por `id` ascendente)**. Ese orden vale para **todas** las transacciones del sistema (sección 5), no solo para el accept.
 
 ```sql
--- 1) reclamar al agente (invariante: una llamada activa por agente)
-UPDATE agents
-   SET status = 'BUSY', current_call_id = @callId
- WHERE id = @agentId AND status = 'AVAILABLE';            -- 0 filas => 409 AGENT_NOT_AVAILABLE
+-- 1) bloquear al agente y validar que puede tomar llamadas
+SELECT id FROM agents
+ WHERE id = @agentId AND status = 'AVAILABLE' AND current_call_id IS NULL
+   AND last_seen_at > @heartbeatCutoff
+   FOR UPDATE;                                            -- 0 filas => 409 AGENT_NOT_AVAILABLE
 
--- 2) reclamar la llamada (invariante: un ganador por llamada)
+-- @now se lee de IClock AQUÍ, después de obtener el lock: si el accept esperó,
+-- la comprobación de vencimiento usa la hora real de decisión, no la de llegada.
+
+-- 2) reclamar la llamada: compare-and-swap (invariante: un ganador por llamada)
 UPDATE calls
    SET status = 'ASSIGNED', assigned_agent_id = @agentId, assigned_at = @now
  WHERE id = @callId AND status = 'RINGING'
-   AND assigned_agent_id IS NULL AND ring_expires_at > @now; -- 0 filas => 409 ALREADY_TAKEN / CALL_EXPIRED
+   AND assigned_agent_id IS NULL AND ring_expires_at > @now; -- 0 filas => ver "código del 409"
 
--- 3) la oferta del agente debe existir y estar vigente
+-- 3) bloquear en orden todas las ofertas que se van a tocar (evita deadlock entre accepts cruzados)
+SELECT id FROM call_offers
+ WHERE (call_id = @callId OR agent_id = @agentId) AND status = 'PENDING'
+ ORDER BY id FOR UPDATE;
+
+-- 4) la oferta del agente debe existir y estar vigente
 UPDATE call_offers SET status = 'ACCEPTED', responded_at = @now
  WHERE call_id = @callId AND agent_id = @agentId AND status = 'PENDING'; -- 0 filas => 409 OFFER_NOT_PENDING
 
--- 4) cancelar el resto
+-- 5) cancelar el resto (puede afectar 0 filas legítimamente)
 UPDATE call_offers SET status = 'CANCELLED', responded_at = @now
- WHERE call_id = @callId AND status = 'PENDING';
-UPDATE call_offers SET status = 'CANCELLED', responded_at = @now
- WHERE agent_id = @agentId AND status = 'PENDING' AND call_id <> @callId;
+ WHERE (call_id = @callId OR agent_id = @agentId) AND status = 'PENDING';
 
--- 5) eventos (call.assigned, offer.cancelled x N) en call_events; COMMIT
+-- 6) ocupar al agente (fila ya bloqueada en 1); se hace al final para que un perdedor
+--    nunca choque con ux_agents_current_call y reciba un 23505 en vez de un 409
+UPDATE agents SET status = 'BUSY', current_call_id = @callId WHERE id = @agentId;
+
+-- 7) eventos (call.assigned, offer.cancelled x N) en call_events; COMMIT
 ```
 
-Cualquier `UPDATE` con 0 filas provoca `ROLLBACK` y respuesta 409 con código específico. Las notificaciones SSE se emiten **después del commit**; si el proceso cae justo ahí, el cliente recupera su estado con el snapshot REST al reconectar.
+**Código del 409.** Si el paso 1, 2 o 4 devuelve 0 filas: `ROLLBACK` y 409. Para el paso 2 se lee el estado de la llamada dentro de la misma transacción y se elige el código: `ASSIGNED` => `ALREADY_TAKEN`; `RINGING` vencida, `UNANSWERED` o `ABANDONED` => `CALL_EXPIRED`. Los pasos 3 y 5 pueden afectar 0 filas sin error.
 
-Defensa en profundidad (índices e invariantes en `001_init.sql`): `ux_calls_one_active_per_agent`, `ux_agents_current_call`, `ck_agent_call_implies_busy`, `ux_calls_provider_event`.
+**Por qué el perdedor recibe `ALREADY_TAKEN`.** Tres accepts simultáneos sobre la misma llamada: el ganador bloquea la fila de `calls` en el paso 2; los otros esperan ese lock; al hacer commit, Postgres re-evalúa el `WHERE` sobre la versión nueva (`status = 'ASSIGNED'`) y devuelve 0 filas. No hay lectura previa en la aplicación: la decisión es del `UPDATE`.
+
+**Deadlock y serialización.** Si Postgres aborta con `40P01` (deadlock) o `40001`, se reintenta la **transacción completa** hasta 3 veces; si persiste, 503. Nunca se convierte en un 409 de negocio. Con el orden de locks anterior no debería ocurrir; el reintento es la red de seguridad y se cuenta como métrica.
+
+Las notificaciones SSE se emiten **después del commit**; si el proceso cae justo ahí, el cliente recupera su estado con el snapshot REST al reconectar. Cada evento SSE lleva el `status` de la llamada para que una oferta retrasada no "reabra" en el cliente una llamada ya terminada.
+
+Defensa en profundidad (índices e invariantes en `001_init.sql`): `ux_calls_one_active_per_agent`, `ux_agents_current_call`, `ux_call_offers_one_accepted`, `fk_agents_current_call`, `ck_agent_call_implies_busy`, `ux_calls_provider_event`. Lo que la base **no** garantiza por sí sola (y depende del orden de las transacciones): que `calls.assigned_agent_id` y `agents.current_call_id` apunten uno al otro, y que los estados terminales no se reabran. Ambas cosas las revisa `check-invariants`.
 
 ## 5. Otras operaciones atómicas
 
-- **ReceiveCall:** `INSERT ... ON CONFLICT (provider, provider_call_id) DO NOTHING RETURNING id`. Si no devuelve fila, es duplicado: responde 200 con la llamada existente (`duplicate: true`) sin crear ofertas. Luego busca agentes elegibles (`AVAILABLE` + campaña + producto); si hay, pone la llamada en `RINGING` con `ring_expires_at` y crea las ofertas en lote; si no, `NO_AGENT_AVAILABLE`.
+Reglas comunes: **una transacción por operación** (llamada + agente + ofertas + eventos juntos); mismo orden de locks que el accept (agente -> llamada -> ofertas por `id`); `@now` se lee de `IClock` después de obtener los locks; todo escritor de varias ofertas las bloquea antes con `SELECT ... ORDER BY id FOR UPDATE` (un `UPDATE` masivo no garantiza orden); reintento completo ante `40P01`.
+
+- **ReceiveCall:** `INSERT ... ON CONFLICT (provider, provider_call_id) DO NOTHING RETURNING id`. Si no devuelve fila, es duplicado: responde 200 con la llamada existente (`duplicate: true`) sin crear ofertas. Después, en la misma transacción, selecciona los candidatos con `FOR SHARE OF agents ORDER BY agents.id` (elegible = `AVAILABLE` + `current_call_id IS NULL` + `last_seen_at > @heartbeatCutoff` + campaña + producto). El lock compartido deja que varias llamadas entrantes lean los mismos agentes a la vez, pero hace esperar a un accept o a un paso a `OFFLINE` hasta que las ofertas estén creadas: así nunca nace una oferta para un agente que ya se ocupó o se desconectó. Si hay candidatos, `RINGING` con `ring_expires_at` y ofertas en lote; si no, `NO_AGENT_AVAILABLE`.
 - **Rechazo:** `UPDATE call_offers SET status='REJECTED' WHERE ... AND status='PENDING'`. Si todas las ofertas quedan rechazadas o vencidas, la llamada pasa a `UNANSWERED` al vencer el timbre (no antes; el timbre es único para todos).
-- **Hangup del prospecto:** `UPDATE calls SET status='ABANDONED' WHERE status='RINGING'`; si ya estaba `ASSIGNED`, pasa a `COMPLETED` con `end_reason='caller_hangup'` y libera al agente. La carrera hangup vs. accept la resuelve el compare-and-swap sobre `status`.
-- **Expiración (barrido cada segundo):** `UPDATE calls SET status='UNANSWERED' WHERE status='RINGING' AND ring_expires_at <= @now RETURNING id`, luego ofertas a `EXPIRED`. Es atómico y sirve con varias instancias sin líder.
-- **Completar:** `calls ASSIGNED -> COMPLETED`; `agents BUSY -> AVAILABLE`, `current_call_id = NULL`.
-- **Heartbeat y reaper:** `POST /agents/{id}/heartbeat` actualiza `last_seen_at`. Agentes `AVAILABLE` sin heartbeat en 15 s pasan a `OFFLINE` y sus ofertas pendientes a `EXPIRED`. Agente `BUSY` con llamada asignada que no reconecta en el periodo de gracia (60 s): llamada `FAILED`, agente `OFFLINE`.
+- **Hangup del prospecto:** primero el CAS `UPDATE calls SET status='ABANDONED' WHERE id=@callId AND status='RINGING'` y cancelación de ofertas. Si devuelve 0 filas porque la llamada ya está `ASSIGNED`, se hace `ROLLBACK` y se ejecuta la rama "llamada asignada" (abajo) en una transacción nueva; nunca se pide el lock del agente teniendo ya el de la llamada. La carrera hangup vs. accept la resuelve el lock de la fila de `calls`: quien llega primero decide.
+- **Expiración (barrido cada segundo):** `UPDATE calls SET status='UNANSWERED' WHERE status='RINGING' AND ring_expires_at <= @now RETURNING id`, luego bloqueo ordenado y ofertas a `EXPIRED`. Solo toca llamadas y ofertas, nunca agentes. Exactamente en `ring_expires_at` gana la expiración (`>` en el accept, `<=` aquí). Es atómico y sirve con varias instancias sin líder. En las pruebas el barrido se invoca a mano tras avanzar el `FakeClock`.
+- **Llamada asignada que termina (completar, cuelgue tras asignar, reaper):** 1) leer `assigned_agent_id` sin lock; 2) `SELECT ... FROM agents WHERE id=@agentId FOR UPDATE`; 3) CAS sobre la llamada con `WHERE id=@callId AND status='ASSIGNED' AND assigned_agent_id=@agentId`; 4) liberar al agente **solo si sigue siendo el dueño**: `UPDATE agents SET status=@next, current_call_id=NULL WHERE id=@agentId AND status='BUSY' AND current_call_id=@callId`. Si la llamada ya era terminal, responde idempotente (200, sin tocar al agente). Esto evita que un `complete` repetido de una llamada vieja libere al agente en mitad de otra.
+  - Completar o cuelgue: llamada `COMPLETED` (`end_reason` = `agent_complete` / `caller_hangup` / `provider_completed`), agente `AVAILABLE`.
+  - Reaper: llamada `FAILED`, agente `OFFLINE`, revalidando `last_seen_at` **después** del lock (si llegó un heartbeat entretanto, no hace nada).
+- **Heartbeat:** `UPDATE agents SET last_seen_at = GREATEST(COALESCE(last_seen_at, @now), @now) WHERE id=@agentId` (un heartbeat retrasado no retrocede el reloj). Solo actualiza presencia: no cambia `status`. Volver de `OFFLINE` a `AVAILABLE` exige `PATCH /api/agents/{id}/status` explícito (que también fija `last_seen_at = @now`, para que el agente sea elegible de inmediato), y un heartbeat nunca resucita una llamada `FAILED`.
+- **Paso a OFFLINE (barrido):** agentes `AVAILABLE` con `last_seen_at <= @now - 15 s` pasan a `OFFLINE` y sus ofertas pendientes a `EXPIRED`, con el mismo orden de locks y revalidando el vencimiento bajo lock. El periodo de gracia de un agente `BUSY` (60 s) se cuenta desde `last_seen_at`.
 
 ## 6. Tiempo real
 

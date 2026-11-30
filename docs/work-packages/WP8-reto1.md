@@ -12,6 +12,8 @@ The full Reto 1 deliverable in Spanish, following `docs/reto1/00-esqueleto.md`, 
 - Be concise and technical; no marketing tone; no invented numbers; label hypothetical examples as such; do not recommend number rotation.
 
 ## Acceptance
+- A traceability table at the top maps each of the brief's 8 questions and each of its 10 deliverable items (diagnosis, hypotheses, alternatives, solution, architecture, providers, cost, viability/complexity, metrics with formula and data source, implementation plan) to the section that answers it. Nothing in the brief is left unmapped.
+- The control matrix separates what Ecomfy controls, what depends on the agent and what depends on third parties (carriers, analytics engines, the prospect's phone), as the brief requires; TCPA, consent and DNC are covered explicitly.
 - Every external claim has a source URL; a "Fuentes" list at the end; no unresolved TODOs.
 - Control matrix, cost table and metrics table present; final answer fits one page.
 - The owner can defend each recommendation: add a short "Qué preguntaría un evaluador" box per major section (for rehearsal, removable before delivery).

@@ -5,9 +5,12 @@ Pirámide: ~60 % unitarias (reloj y RNG falsos), ~30 % integración con Postgres
 ## Herramientas de determinismo
 
 - `FakeClock` (avanza a mano) para timeout de timbre, expiración y heartbeat.
-- Barrera de sincronización: N tareas esperan en `Barrier`/`TaskCompletionSource` y se liberan juntas para forzar solapamiento. Un `Task.WhenAll` simple no garantiza solapamiento.
+- Barrera de sincronización: N tareas esperan en `Barrier`/`TaskCompletionSource` y se liberan juntas para forzar solapamiento. Un `Task.WhenAll` simple no garantiza solapamiento. Cada contendiente usa **su propia conexión y transacción**; el estado inicial se prepara y se confirma antes de liberar la barrera; cada iteración usa datos nuevos (ids distintos).
+- Carreras con orden forzado (sin `Sleep`): el test abre la transacción A, la detiene en un punto (`TaskCompletionSource`) con el lock tomado, lanza B y comprueba que B está esperando consultando `pg_blocking_pids(<pid de B>)` desde una tercera conexión; luego libera A. Así se prueban **los dos órdenes** de cada carrera. Los timeouts solo sirven para fallar rápido si algo se cuelga, nunca para provocar el resultado.
+- Los barridos (expiración, OFFLINE, reaper) se invocan a mano en el test tras avanzar el `FakeClock`; no hay hilos en segundo plano dentro de las pruebas.
+- Las 200 iteraciones de la carrera dan evidencia estadística; la prueba de orden forzado es la que demuestra cada intercalado.
 - Simulador con `Random` sembrado (`--seed`), que imprime la semilla usada.
-- Verificación final por SQL (`InvariantChecker`): cero llamadas con más de un ganador, cero agentes con más de una llamada `ASSIGNED`, cero ofertas `ACCEPTED` por llamada distintas de 1, timestamps de eventos monótonos por llamada.
+- Verificación final por SQL (`InvariantChecker`): cero llamadas con más de un ganador, cero agentes con más de una llamada `ASSIGNED`, cero ofertas `ACCEPTED` por llamada distintas de 1, timestamps de eventos monótonos por llamada, cada llamada `ASSIGNED` apunta a un agente cuyo `current_call_id` es esa llamada (y al revés), ninguna llamada terminal sigue retenida por un agente, ninguna oferta `PENDING` en una llamada que ya no está `RINGING`.
 
 ## Pruebas por nombre
 
@@ -25,7 +28,8 @@ Pirámide: ~60 % unitarias (reloj y RNG falsos), ~30 % integración con Postgres
 - Escenario 5: `duplicate_webhook_sequential_creates_one_call`, `duplicate_webhook_concurrent_x10_creates_one_call`.
 - Escenario 3: `agent_disconnect_before_accept_offer_expires_and_others_can_win`, `disconnect_after_accept_keeps_assignment_and_marks_agent_stale`.
 - Escenario 6: `no_eligible_agents_ends_as_NO_AGENT_AVAILABLE_with_event`.
-- Ciclo de vida: `late_accept_after_expiry_is_rejected`, `late_accept_after_cancel_is_rejected`, `hangup_races_accept_exactly_one_outcome`, `event_log_timestamps_monotonic_per_call`.
+- Ciclo de vida: `late_accept_after_expiry_is_rejected`, `late_accept_after_cancel_is_rejected`, `hangup_races_accept_exactly_one_outcome` (ambos órdenes), `event_log_timestamps_monotonic_per_call`.
+- Carreras de locks (orden forzado): `accept_waiting_on_lock_rechecks_expiry_with_fresh_clock` (el reloj avanza mientras el accept espera; debe dar `CALL_EXPIRED`), `crossed_accepts_on_two_calls_finish_without_deadlock` (A acepta X y B acepta Y con ofertas cruzadas), `stale_complete_does_not_free_agent_on_new_call` (completar C1 dos veces tras asignar C2), `receive_call_never_offers_to_agent_that_went_busy_or_offline`, `heartbeat_vs_reaper_both_orders`.
 - Esquema: `db_rejects_second_assigned_call_for_same_agent` (índice parcial), `db_rejects_second_winner_for_same_call`.
 
 **E2E**
@@ -43,4 +47,4 @@ Reporta: p50/p95/p99 de asignación, throughput (llamadas/s), notificaciones por
 
 - `demo-race`: botón y comando que lanzan 3 agentes manuales con barrera y muestran 1 ganador y 2 `ALREADY_TAKEN`, junto al log de eventos con marcas de tiempo.
 - Interruptor de retraso artificial (solo demo) entre lectura y claim, para mostrar que el claim atómico lo resiste.
-- Prueba de mutación en vivo: quitar a propósito el estado esperado del `WHERE` del accept, correr la carrera, mostrar el doble ganador, restaurar.
+- Prueba de mutación en vivo (defensa en profundidad): quitar `AND status = 'RINGING' AND assigned_agent_id IS NULL` del paso 2 del accept y correr `scripts/verify.sh --race`. Resultado esperado y **comprobado en WP2 antes de prometerlo**: sigue habiendo un solo ganador (la oferta ya cancelada y `ux_agents_current_call` lo frenan), pero `losers_receive_ALREADY_TAKEN` falla porque el perdedor ahora recibe `OFFER_NOT_PENDING`. Mensaje para el evaluador: el compare-and-swap es la primera línea; la base tiene dos más. Si se quiere mostrar un doble ganador real, hay que quitar además el índice y el `status = 'PENDING'` de la oferta, y eso se explica, no se demuestra en vivo.

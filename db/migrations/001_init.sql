@@ -60,6 +60,9 @@ create table calls (
   constraint ck_ringing_has_no_agent check (status <> 'RINGING' or assigned_agent_id is null)
 );
 
+-- agents is created before calls, so the reference is added here
+alter table agents add constraint fk_agents_current_call foreign key (current_call_id) references calls (id);
+
 -- invariant: an agent has at most one active call, even if application code is wrong
 create unique index ux_calls_one_active_per_agent on calls (assigned_agent_id) where status = 'ASSIGNED';
 create index ix_calls_ringing_expiry on calls (ring_expires_at) where status = 'RINGING';
@@ -75,6 +78,8 @@ create table call_offers (
   responded_at timestamptz null,
   constraint ux_call_offers_call_agent unique (call_id, agent_id)
 );
+-- defense in depth: at most one accepted offer per call
+create unique index ux_call_offers_one_accepted on call_offers (call_id) where status = 'ACCEPTED';
 create index ix_call_offers_agent_pending on call_offers (agent_id) where status = 'PENDING';
 create index ix_call_offers_call_pending on call_offers (call_id) where status = 'PENDING';
 

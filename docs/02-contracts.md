@@ -15,6 +15,7 @@ Cuerpo común: `{ "error": { "code": "ALREADY_TAKEN", "message": "..." } }`.
 | 409 | `OFFER_NOT_PENDING` | el agente no tiene oferta vigente para esa llamada |
 | 409 | `AGENT_NOT_AVAILABLE` | el agente no está `AVAILABLE` (ocupado o desconectado) |
 | 409 | `INVALID_TRANSITION` | transición de estado no permitida |
+| 503 | `RETRY_EXHAUSTED` | la transacción abortó por deadlock/serialización (`40P01`/`40001`) 3 veces seguidas; el cliente puede reintentar |
 
 ## Campañas y agentes
 
