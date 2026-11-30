@@ -56,3 +56,14 @@ Matches `docs/03-test-plan.md`: still one winner (the loser's offer was already 
 ## AI usage notes
 
 All code and tests written by the orchestrator (Claude Opus). Corrections made during the work: Dapper positional records failed to materialize (switched private rows to classes + `MatchNamesWithUnderscores`); an interpolated raw string with `{}` failed to compile; first lock-order runs timed out because of the `pg_stat_activity` snapshot and because global sweeps saw other tests' rows (fixed in the fixture, not in production code); `late_accept` test forgot that advancing 30 s also expires the heartbeat. The FOR NO KEY UPDATE deadlock was found by reasoning before writing the tests, not by a failing test.
+
+## Audit round (concurrency-auditor on 28d2f9c, CHANGES REQUIRED) and fixes
+
+- F1 fixed: the expiry sweep locked calls `FOR UPDATE`; FK checks from `call_events` inserts take `KEY SHARE` on the call, so reject vs sweep and accept-on-another-call vs sweep could deadlock (saved only by the retry). Now `FOR NO KEY UPDATE`, same reason as decision 1. **Evidence:** with `FOR UPDATE` restored, `expiry_sweep_races_reject_without_deadlock` fails with `TransactionRetries` Expected 0, Actual 1 (a real `40P01`); with the fix it passes 50/50.
+- F2 fixed: accept step 6 now has its expected-state `WHERE` (`status = 'AVAILABLE' and current_call_id is null`) and asserts exactly one row.
+- F3 fixed: `WaitForLockWaitersAsync` counts only the wait queue behind the holder (`pg_blocking_pids` chain via a recursive CTE), so tests in other collections cannot satisfy the count.
+- New race tests asserting zero retries: `expiry_sweep_races_reject_without_deadlock`, `expiry_sweep_races_accept_on_other_call_without_deadlock`, `reject_races_accept_by_same_agent_without_deadlock` (50 iterations each).
+- Not done (left for WP7): `complete_races_reaper_exactly_one_end`, `offline_sweep_races_accept_both_orders`.
+- Residual risks for the README (from the audit): a hangup that arrives before the receive transaction commits gets NOT_FOUND and the call rings until timeout; an SSE event is lost if the process dies between commit and publish (clients resync from the snapshot); `claim.lost` is written outside the claim transaction.
+
+`scripts/verify.sh` full: 20/20 integration tests green (about 3 min, dominated by the 200-iteration race).

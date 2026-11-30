@@ -132,26 +132,35 @@ public static class Concurrency
     }
 
     /// <summary>
-    /// Blocks until <paramref name="count"/> repository connections are waiting on a lock. This is how a test proves
-    /// an interleaving (B is queued behind A) without sleeping; the timeout only makes a hang fail fast.
+    /// Blocks until <paramref name="count"/> repository connections are queued behind the holder's lock (directly, or
+    /// behind an earlier waiter of the same queue: pg_blocking_pids chain). This proves an interleaving without sleeping;
+    /// the timeout only makes a hang fail fast.
     /// </summary>
-    public static async Task WaitForLockWaitersAsync(NpgsqlConnection control, int count)
+    public static async Task WaitForLockWaitersAsync(NpgsqlConnection holder, int count)
     {
         var watch = Stopwatch.StartNew();
-        // pg_stat_activity is a per-transaction snapshot and the control connection is inside its own transaction:
-        // clear the snapshot on every poll or we would keep reading the first sample forever
+        var holderPid = holder.ProcessID;
         while (true)
         {
-            await control.ExecuteAsync("select pg_stat_clear_snapshot()");
-            if (await control.ExecuteScalarAsync<long>(
-                    "select count(*) from pg_stat_activity where application_name = @app and wait_event_type = 'Lock'",
-                    new { app = PgFixture.RepoAppName }) >= count) return;
+            // pg_stat_activity is a per-transaction snapshot and the holder is inside its transaction: clear it every poll
+            await holder.ExecuteAsync("select pg_stat_clear_snapshot()");
+            var waiters = await holder.ExecuteScalarAsync<long>(
+                """
+                with recursive queue(pid) as (
+                  select @holderPid
+                  union
+                  select a.pid from pg_stat_activity a join queue q on q.pid = any(pg_blocking_pids(a.pid))
+                   where a.application_name = @app)
+                select count(*) - 1 from queue
+                """,
+                new { holderPid, app = PgFixture.RepoAppName });
+            if (waiters >= count) return;
             if (watch.Elapsed > TimeSpan.FromSeconds(10))
             {
-                var activity = await control.QueryAsync<string>(
+                var activity = await holder.QueryAsync<string>(
                     "select concat_ws(' | ', state, wait_event_type, wait_event, left(query, 80)) from pg_stat_activity where application_name = @app",
                     new { app = PgFixture.RepoAppName });
-                throw new TimeoutException($"expected {count} lock waiters; activity: {string.Join(" || ", activity)}");
+                throw new TimeoutException($"expected {count} lock waiters behind pid {holderPid}; activity: {string.Join(" || ", activity)}");
             }
         }
     }

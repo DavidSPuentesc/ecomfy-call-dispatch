@@ -141,7 +141,10 @@ public sealed class PgCallRepository(PostgresDb db, IClock clock, DispatchOption
             var cancelled = await ClosePendingOffersAsync(conn, tx, c.CallId, c.AgentId, OfferStatus.CANCELLED, EventTypes.OfferCancelled, now);
 
             // 6) occupy the agent last, so a loser can never hit ux_agents_current_call (23505) instead of a 409
-            await conn.ExecuteAsync("update agents set status = 'BUSY', current_call_id = @CallId where id = @AgentId", c, tx);
+            var occupied = await conn.ExecuteAsync(
+                "update agents set status = 'BUSY', current_call_id = @CallId where id = @AgentId and status = 'AVAILABLE' and current_call_id is null",
+                c, tx);
+            if (occupied != 1) throw new InvalidOperationException($"Agent {c.AgentId} changed under its own lock."); // impossible: locked in step 1
 
             // 7) events (accept.received was logged before the cancellations so the log reads in causal order)
             await AddEventAsync(conn, tx, c.CallId, c.AgentId, EventTypes.CallAssigned, now);
@@ -243,12 +246,13 @@ public sealed class PgCallRepository(PostgresDb db, IClock clock, DispatchOption
     {
         var result = await db.InTransactionAsync<IReadOnlyList<ExpiredCall>>(async (conn, tx) =>
         {
-            // exactly at ring_expires_at the expiry wins ('<=' here, '>' in the accept)
+            // exactly at ring_expires_at the expiry wins ('<=' here, '>' in the accept).
+            // NO KEY UPDATE, not UPDATE: event/offer inserts take KEY SHARE on the call (FK) and must not wait on us.
             var now = clock.UtcNow;
             var ids = (await conn.QueryAsync<Guid>(
                 """
                 update calls set status = 'UNANSWERED', ended_at = @now, end_reason = 'ring_timeout'
-                 where id in (select id from calls where status = 'RINGING' and ring_expires_at <= @now order by id for update)
+                 where id in (select id from calls where status = 'RINGING' and ring_expires_at <= @now order by id for no key update)
                    and status = 'RINGING'
                 returning id
                 """,

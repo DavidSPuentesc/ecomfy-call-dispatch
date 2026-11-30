@@ -188,6 +188,73 @@ public sealed class LockOrderTests(PgFixture fixture)
         }
     }
 
+    // The three races below once deadlocked (FK KEY SHARE vs FOR UPDATE). The retry would hide it, so they assert zero retries.
+
+    [Fact]
+    public async Task expiry_sweep_races_reject_without_deadlock()
+    {
+        for (var i = 0; i < 50; i++)
+        {
+            var w = fixture.NewWorld();
+            var campaign = await w.CampaignAsync();
+            var agents = await w.AvailableAgentsAsync(campaign, 2);
+            var call = await w.RingAsync(campaign);
+            w.Clock.Advance(World.Options.RingTimeout);
+
+            var results = await Concurrency.RaceAsync<object>(
+                [async () => await w.Calls.ExpireRingingAsync(default), async () => await w.Calls.RejectOfferAsync(new(call.CallId, agents[0]), default)]);
+
+            var reject = (Result<RejectOfferResult>)results[1];
+            Assert.True(reject.IsSuccess || reject.Error!.Code == ErrorCodes.OfferNotPending, reject.Error?.ToString());
+            Assert.Equal(0, w.Db.TransactionRetries);
+        }
+    }
+
+    [Fact]
+    public async Task expiry_sweep_races_accept_on_other_call_without_deadlock()
+    {
+        for (var i = 0; i < 50; i++)
+        {
+            var w = fixture.NewWorld();
+            var campaign = await w.CampaignAsync();
+            var agent = (await w.AvailableAgentsAsync(campaign, 1))[0];
+            var old = await w.RingAsync(campaign);
+            w.Clock.Advance(TimeSpan.FromSeconds(20));
+            World.Ok(await w.Agents.HeartbeatAsync(new(agent), default)); // still alive (TTL is 15 s)
+            var live = await w.RingAsync(campaign);
+            w.Clock.Advance(TimeSpan.FromSeconds(10)); // old expired, live still ringing
+            World.Ok(await w.Agents.HeartbeatAsync(new(agent), default));
+
+            var results = await Concurrency.RaceAsync<object>(
+                [async () => await w.Calls.ExpireRingingAsync(default), async () => await w.AcceptAsync(live.CallId, agent)]);
+
+            World.Ok((Result<AcceptOfferResult>)results[1]);
+            Assert.Equal(0L, await w.ScalarAsync<long>("select count(*) from call_offers where call_id = @id and status = 'PENDING'", new { id = old.CallId }));
+            Assert.Equal(0, w.Db.TransactionRetries);
+        }
+    }
+
+    [Fact]
+    public async Task reject_races_accept_by_same_agent_without_deadlock()
+    {
+        for (var i = 0; i < 50; i++)
+        {
+            var w = fixture.NewWorld();
+            var campaign = await w.CampaignAsync();
+            var agent = (await w.AvailableAgentsAsync(campaign, 1))[0];
+            var c1 = await w.RingAsync(campaign);
+            var c2 = await w.RingAsync(campaign);
+
+            var results = await Concurrency.RaceAsync<object>(
+                [async () => await w.Calls.RejectOfferAsync(new(c1.CallId, agent), default), async () => await w.AcceptAsync(c2.CallId, agent)]);
+
+            World.Ok((Result<AcceptOfferResult>)results[1]);
+            var reject = (Result<RejectOfferResult>)results[0];
+            Assert.True(reject.IsSuccess || reject.Error!.Code == ErrorCodes.OfferNotPending, reject.Error?.ToString());
+            Assert.Equal(0, w.Db.TransactionRetries);
+        }
+    }
+
     [Fact]
     public async Task reaper_fails_call_of_silent_agent_after_grace()
     {
