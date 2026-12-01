@@ -123,7 +123,8 @@ internal static class Shared
                and a.status = 'AVAILABLE' and a.current_call_id is null and a.last_seen_at > @cutoff
                and exists (select 1 from agent_campaigns ac where ac.agent_id = a.id and ac.campaign_id = c.campaign_id)
                and exists (select 1 from agent_products ap where ap.agent_id = a.id and ap.product = c.product)
-               and not exists (select 1 from call_offers o where o.call_id = c.id and o.agent_id = a.id)
+               -- PENDING: already ringing for it; REJECTED: it said no. CANCELLED/EXPIRED (it was busy or offline) may ring again.
+               and not exists (select 1 from call_offers o where o.call_id = c.id and o.agent_id = a.id and o.status in ('PENDING', 'REJECTED'))
              order by c.id
                for share of c
             """,

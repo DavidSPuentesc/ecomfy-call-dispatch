@@ -44,6 +44,25 @@ public sealed class LateOfferTests(PgFixture fixture)
     }
 
     [Fact]
+    public async Task offer_cancelled_because_the_agent_won_another_call_rings_again_when_it_is_free()
+    {
+        // the dashboard burst: every agent is offered every call, so winning X cancels the agent's offer on Y
+        var w = fixture.NewWorld();
+        var campaign = await w.CampaignAsync();
+        var a = (await w.AvailableAgentsAsync(campaign, 1))[0];
+        var x = await w.RingAsync(campaign);
+        var y = await w.RingAsync(campaign);
+        World.Ok(await w.AcceptAsync(x.CallId, a));
+        Assert.Equal("CANCELLED", await w.ScalarAsync<string>("select status from call_offers where call_id = @id", new { id = y.CallId }));
+
+        var ended = World.Ok(await w.Calls.CompleteAsync(new(x.CallId, a), default));
+
+        Assert.Equal(y.CallId, Assert.Single(ended.LateOffers!).CallId);
+        World.Ok(await w.AcceptAsync(y.CallId, a));
+        await w.AssertSingleWinnerAsync(y.CallId, a);
+    }
+
+    [Fact]
     public async Task caller_hangup_after_assignment_also_reoffers_the_freed_agent()
     {
         var w = fixture.NewWorld();
