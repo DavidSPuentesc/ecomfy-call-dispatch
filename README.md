@@ -63,7 +63,17 @@ API_URL=http://localhost:5000 npm --prefix web run dev        # Git Bash / Linux
 # PowerShell:  $env:API_URL="http://localhost:5000"; npm --prefix web run dev
 ```
 
-Abre http://localhost:5173 (dashboard) y http://localhost:5173/agent/AGT-001 (panel de agente). Vite redirige `/api` a `API_URL` (por defecto `http://localhost:5000`). En el dashboard, los botones **+ Agent**, **Incoming call** y **Race demo** crean datos sin usar el simulador. Con `?mock=1` la interfaz funciona sin backend (simulación en el navegador; no prueba nada de concurrencia).
+Abre http://localhost:5173 (dashboard) y http://localhost:5173/agent/AGT-001 (panel de agente). Vite redirige `/api` a `API_URL` (por defecto `http://localhost:5000`). La interfaz está en inglés por defecto, con botón EN/ES. Con `?mock=1` la interfaz funciona sin backend (simulación en el navegador; no prueba nada de concurrencia).
+
+**Controles de prueba (sección 03 del dashboard, solo en `Development`):**
+
+- **Agente / Llamada entrante / Demo de carrera:** crean datos sin usar el simulador. El dashboard envía el heartbeat de los agentes que crea, mientras la pestaña siga abierta.
+- **Reiniciar:** `POST /api/dev/reset` borra todas las tablas de negocio (solo se publica en `Development`).
+- **Prueba simultánea:** N agentes y M llamadas a la vez. Con "aceptan automáticamente", 4 agentes distintos se disputan cada llamada en el mismo instante, cada ganador habla los segundos indicados y, al liberarse, toma las llamadas que siguen sonando (ofertas tardías). El registro muestra cuántas llamadas tuvieron 1 ganador, ninguno o 2+ (debe ser 0).
+- **Pruebas de cuelgue:** cuelgue mientras suena (`ABANDONED`, aceptación tardía con 409 `CALL_EXPIRED`), cuelgue tras aceptar (`COMPLETED` con `caller_hangup`, agente libre) y carrera aceptar contra colgar en N rondas, con juez automático.
+- **Tabla de llamadas:** botones *Colgar* (webhook `call.hangup`) y *Terminar* (el agente completa).
+
+El navegador abre unas 6 conexiones por servidor: estas pruebas sirven para ver el comportamiento, no para medir carga. La carga real es `load` del simulador (sección 8).
 
 ### 3.4 Simulador
 

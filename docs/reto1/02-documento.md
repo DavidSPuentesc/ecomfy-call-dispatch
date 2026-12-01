@@ -2,8 +2,6 @@
 
 Fecha de verificación de fuentes: 29-nov-2026. Precios y regulación cambian; todo lo marcado **a validar** no se pudo confirmar en una fuente primaria en esa fecha. Ningún número de este documento es un resultado de Ecomfy: los ejemplos numéricos están marcados como **hipotéticos**.
 
-> Las cajas "Qué preguntaría un evaluador" son material de ensayo para la defensa. Se eliminan antes de entregar.
-
 ## Trazabilidad con el enunciado
 
 Preguntas literales del enunciado (ver `docs/00-brief.md`) y dónde se responden:
@@ -50,8 +48,6 @@ Supuestos (a confirmar con Ecomfy, sección 11):
 - S3. Ecomfy recibe, o puede recibir, eventos de llamada (intento, contestada, duración) desde el dialer o el CRM del agente. Si no los recibe, el primer entregable es obtenerlos.
 - S4. "Contactabilidad" = conversación humana con el prospecto; la definición exacta se fija con Ecomfy (sección 9).
 
-> **Qué preguntaría un evaluador:** "¿Por qué no empiezas comprando branded calling?" — Porque cuesta por llamada, su cobertura depende de cada operador y del teléfono del prospecto, y sin línea base no sabría si funcionó. Primero mido; luego pruebo con grupo de control.
-
 ## 2. Diagnóstico por capas del embudo
 
 Cada capa tiene su propia pérdida y su propio dueño. Medir solo "contestó / no contestó" mezcla causas distintas.
@@ -66,8 +62,6 @@ Cada capa tiene su propia pérdida y su propio dueño. Medir solo "contestó / n
 
 Conclusión del diagnóstico: sin datos por capa no se puede priorizar. Por eso el primer componente de la solución es el diagnóstico (sección 6).
 
-> **Qué preguntaría un evaluador:** "¿Cómo distingues una llamada bloqueada de una no contestada?" — Por el resultado técnico de la llamada (código SIP o estado del dialer) y la duración del timbre. Si el dialer no entrega esos datos, lo marco como dato faltante y lo pido (sección 11).
-
 ## 3. Hipótesis priorizadas
 
 Priorizadas por (impacto esperado × control de Ecomfy) / costo de validar. El impacto es una estimación cualitativa, no un dato.
@@ -81,8 +75,6 @@ Priorizadas por (impacto esperado × control de Ecomfy) / costo de validar. El i
 | H5 | Volumen y patrón de marcación del agente dañan su reputación | Correlación llamadas/día por número vs. etiqueta | Bajo | 3 |
 | H6 | El prospecto no reconoce el número (sin aviso previo) | Piloto de SMS previo con consentimiento | Medio | 3 |
 | H7 | El lead tiene poca intención (calidad de la fuente) | Tasa de contacto por fuente/campaña del lead | Alto | 3 |
-
-> **Qué preguntaría un evaluador:** "¿Por qué H1 primero?" — Porque Ecomfy lo controla de punta a punta, es barato de medir con datos que ya tiene (hora de entrega e intento) y no depende de terceros. Si la hipótesis es falsa, lo descubro en semanas sin gastar en proveedores.
 
 ## 4. Matriz de control
 
@@ -106,8 +98,6 @@ Puntos regulatorios explícitos: el consentimiento (TCPA), las listas DNC y los 
 
 Límite importante: el Free Caller Registry exige que quien registra sea "el negocio que usa estos números", no un proveedor, BPO o tercero. Ecomfy **no** registra números en nombre de los agentes: los guía y les prepara los datos.
 
-> **Qué preguntaría un evaluador:** "Si Ecomfy no controla la reputación, ¿por qué la incluyes?" — Porque puedo medirla y avisar al agente, y eso cambia su comportamiento. No prometo quitar etiquetas: las decide la analítica del operador.
-
 ## 5. Alternativas, viabilidad y complejidad
 
 Viabilidad = qué tan probable es que Ecomfy pueda ejecutarla con su modelo de negocio. Complejidad = esfuerzo técnico y operativo. Valores cualitativos.
@@ -126,8 +116,6 @@ Viabilidad = qué tan probable es que Ecomfy pueda ejecutarla con su modelo de n
 | Estrategia de marcación (reintentos, cadencia) | Más intentos en mejores franjas | Agente (Ecomfy recomienda) | Media | Baja | Más volumen puede dañar la reputación y chocar con límites estatales |
 | IA (priorización de leads, mejor hora) | Ordena por probabilidad de contacto | Ecomfy | Media | Alta | Solo después de tener datos limpios; empezar con reglas simples |
 | Rotación de números / neighbor spoofing | — | — | **No se recomienda** | — | Riesgo regulatorio y de reputación; evade en lugar de resolver |
-
-> **Qué preguntaría un evaluador:** "¿Por qué no rotar números si todos lo hacen?" — Porque esconde la causa, empeora la reputación del conjunto, y la suplantación de vecinos con fines engañosos choca con la regulación. Prefiero números estables, registrados y monitoreados.
 
 ## 6. Solución propuesta
 
@@ -165,8 +153,6 @@ Agente ── llama con su dialer ──► operador ──► prospecto
 
 Decisiones: PostgreSQL como fuente de verdad (igual que el Reto 2); los proveedores externos quedan detrás de adaptadores para poder cambiarlos; cada evento guarda su marca de tiempo de origen y la de recepción, para medir latencia sin confiar en un solo reloj.
 
-> **Qué preguntaría un evaluador:** "¿Cómo obtienes los eventos si el dialer es del agente?" — Webhook si el dialer lo soporta; si no, exportación periódica o integración con el CRM. Si un agente no comparte datos, queda fuera del piloto, no se inventa su tasa.
-
 ### 6.3 Cómo se convierte en producto (propuesta)
 
 La idea: Ecomfy no vende "llamadas", vende leads. El producto es que esos leads sean más contactables y que el agente lo pueda ver con datos.
@@ -197,8 +183,6 @@ Recomendación: cola corta con tiempo máximo y salida a devolución de llamada 
 
 Medición: llamadas entrantes rescatadas, abandono según el tiempo de espera, espera p50/p95 y costo por contacto rescatado. Una llamada que contesta la contestadora no cuenta como contacto. Antes de construirla, hace falta el dato 11 de la sección 11: si las llamadas se pierden por picos cortos, la cola ayuda; si es falta de personal sostenida, la cola solo crece.
 
-> **Qué preguntaría un evaluador:** "¿Por qué no la implementaste en el MVP?" — Porque exige control de audio del proveedor real y añade carreras nuevas (cuelgue en espera contra oferta). En 7-9 h preferí dejar el claim atómico probado y la cola diseñada, no a medias.
-
 ## 7. Proveedores, servicios y costo aproximado
 
 Precios publicados, en USD, verificados el 29-nov-2026. Son orden de magnitud: hay descuentos por volumen y tarifas no públicas.
@@ -219,8 +203,6 @@ Precios publicados, en USD, verificados el 29-nov-2026. Son orden de magnitud: h
 
 **Ejemplo de costo (hipotético, solo para mostrar el cálculo):** un piloto de branded calling con 10,000 llamadas al mes en Twilio cuesta 10,000 × $0.12 = $1,200/mes; en Hiya, el plan de 10,000 cuesta $835/mes. El costo por contacto adicional = costo del piloto / (contactos del grupo con marca − contactos esperados sin marca). Si la diferencia no es significativa, ese costo es infinito: no se escala.
 
-> **Qué preguntaría un evaluador:** "¿Cuál proveedor elegirías?" — Ninguno antes del piloto. Elegiría por cobertura en los operadores de los prospectos de Ecomfy y por si el modelo exige que el titular del número sea el agente. El precio por llamada importa menos que el efecto medido.
-
 ## 8. Cumplimiento
 
 No es asesoría legal; cada punto se valida con un abogado de TCPA antes de operar.
@@ -236,8 +218,6 @@ No es asesoría legal; cada punto se valida con un abogado de TCPA antes de oper
 | SMS | Las operadoras exigen registro A2P 10DLC (marca + campaña) para SMS desde números de 10 dígitos | El SMS previo requiere registro y consentimiento para SMS | https://www.twilio.com/docs/messaging/compliance/a2p-10dlc |
 | Interpretaciones de la FCC en tribunales | *McLaughlin Chiropractic v. McKesson* (Corte Suprema, 20-jun-2025): los tribunales de distrito no están obligados por la interpretación de la FCC | Más incertidumbre en litigios; diseñar con el criterio más estricto razonable | https://www.faegredrinker.com/en/insights/publications/2025/6/supreme-court-decides-mclaughlin-chiropractic-associates-v-mckesson-corp |
 | STIR/SHAKEN | Autentica el origen; una atestación A no garantiza que la llamada no se etiquete | No venderlo como solución anti-spam | https://telnyx.com/resources/phone-number-reputation |
-
-> **Qué preguntaría un evaluador:** "¿Quién es responsable si un agente llama a un número en DNC?" — Depende del contrato y de quién inicia la llamada; por eso Ecomfy guarda evidencia de consentimiento, propaga bajas y bloquea horarios, y deja escrito qué controla cada parte. El reparto exacto lo define un abogado.
 
 ## 9. Métricas
 
@@ -255,8 +235,6 @@ No es asesoría legal; cada punto se valida con un abogado de TCPA antes de oper
 | Bajas y reclamos por 1,000 contactos (guardarraíl) | Riesgo regulatorio y de marca | (bajas + reclamos) / contactos × 1,000 | Registro de bajas, soporte |
 | Conversión (guardarraíl) | Que más contacto no baje la calidad | ventas / leads entregados | CRM |
 
-> **Qué preguntaría un evaluador:** "¿Por qué el denominador son leads entregados y no llamadas?" — Porque el negocio vende leads; si mido por llamada, un agente que marca más veces parece peor y uno que deja de llamar parece mejor.
-
 ## 10. Plan de implementación por fases
 
 | Fase | Duración (estimada) | Entregable | Criterio para pasar de fase |
@@ -267,8 +245,6 @@ No es asesoría legal; cada punto se valida con un abogado de TCPA antes de oper
 | 3. Asistencia al agente | 4 semanas | Guía de registro, monitoreo de reputación y alertas | Adopción por agentes; % etiquetados |
 | 4. Pilotos de pago | 6-8 semanas | Branded calling y SMS previo, A/B | Efecto significativo y costo por contacto aceptable |
 | 5. Escala o descarte | — | Decisión documentada por componente | Criterio de la sección 12 |
-
-> **Qué preguntaría un evaluador:** "¿Y si Ecomfy no te da 8 semanas?" — Uso datos históricos para una línea base aproximada y lo declaro como limitación; los pilotos siguen teniendo grupo de control, que es lo que protege la conclusión.
 
 ## 11. Datos que pedimos a Ecomfy
 
